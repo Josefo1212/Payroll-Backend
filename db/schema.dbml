@@ -1,11 +1,13 @@
 // ==========================================
-// SISTEMA DE NÓMINA — MODELO DE DATOS v12 (33 tablas)
+// SISTEMA DE NÓMINA — MODELO DE DATOS v13 (36 tablas)
 // Regla: tablas transaccionales -> UUID; tablas maestras -> serial (int)
 // v8: se agrega refresh_token (sesiones JWT con rotación)
 // v10: se agrega la pre-nómina (pre_nomina, pre_nomina_recibo,
 //      pre_nomina_detalle) y el enum origen_linea (migración 014)
 // v11: se agrega sesion (express-session sobre PostgreSQL, migración 015)
 // v12: se agrega despido y el enum motivo_despido (migración 018)
+// v13: se agrega la recuperación de clave: recuperacion_clave,
+//      intento_recuperacion y notificacion_correo (migración 020)
 //
 // Seguridad:
 //   persona > usuario > usuario_perfil < Perfil
@@ -149,6 +151,19 @@ Enum origen_linea {
   MANUAL
 }
 
+// Estado de un correo en la cola (outbox) que envía el script
+Enum estado_notificacion {
+  PENDIENTE
+  ENVIANDO
+  ENVIADO
+  FALLIDO
+}
+
+// Tipo de notificación; crece cuando se agreguen los recibos por correo
+Enum tipo_notificacion {
+  RECUPERACION_CLAVE
+}
+
 // ------------------------------------------
 // SEGURIDAD: IDENTIDAD (persona > usuario > Perfil)
 // ------------------------------------------
@@ -226,6 +241,60 @@ Table sesion {
   }
 
   Note: 'Sustituye al MemoryStore: sobrevive al reinicio y no acumula sesiones en el proceso.'
+}
+
+// ------------------------------------------
+// SEGURIDAD: RECUPERACIÓN DE CLAVE (TRANSACCIONAL)
+// ------------------------------------------
+
+Table recuperacion_clave {
+  id uuid [pk, default: `gen_random_uuid()`]
+  usuario_id uuid [not null, ref: > usuario.id, note: 'Se borra en cascada con el usuario']
+  token_hash varchar(64) [not null, unique, note: 'SHA-256 hex del token de 32 bytes; nunca el token plano']
+  expira_en timestamptz [not null]
+  usado_en timestamptz [note: 'Null = vigente. Un solo uso']
+  ip varchar(45)
+  creado_en timestamptz [not null, default: `now()`]
+
+  indexes {
+    (usuario_id, creado_en) [name: 'idx_recuperacion_usuario']
+  }
+
+  Note: 'Un usuario puede tener varios enlaces, pero pedir uno invalida los anteriores.'
+}
+
+Table intento_recuperacion {
+  id bigint [pk, increment]
+  correo varchar(120) [not null]
+  ip varchar(45)
+  creado_en timestamptz [not null, default: `now()`]
+
+  indexes {
+    (correo, creado_en) [name: 'idx_intento_recuperacion_correo']
+    (ip, creado_en) [name: 'idx_intento_recuperacion_ip']
+  }
+
+  Note: 'Control de frecuencia por correo y por IP; no guarda el token.'
+}
+
+Table notificacion_correo {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tipo tipo_notificacion [not null]
+  destinatario varchar(120) [not null, note: 'Siempre persona.email, nunca un parámetro del cliente']
+  asunto varchar(200) [not null]
+  cuerpo text [not null]
+  estado estado_notificacion [not null, default: 'PENDIENTE']
+  proveedor varchar(30)
+  intentos smallint [not null, default: 0]
+  ultimo_error text
+  creado_en timestamptz [not null, default: `now()`]
+  enviado_en timestamptz
+
+  indexes {
+    (estado, creado_en) [name: 'idx_notificacion_correo_estado']
+  }
+
+  Note: 'Outbox: la escriben los BO en la misma transacción y la envía scripts/envio-correos.mjs.'
 }
 
 // ------------------------------------------
@@ -716,6 +785,9 @@ TableGroup seguridad_identidad {
   perfil
   usuario_perfil
   refresh_token
+  recuperacion_clave
+  intento_recuperacion
+  notificacion_correo
 }
 
 TableGroup seguridad_estructura {
