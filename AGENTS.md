@@ -66,7 +66,7 @@ con UUID). Las consultas viven en `queries.yaml`; el seed de seguridad está
 aplicado (`db/seed-seguridad.sql`); `src/security/Security.js` (mapas y
 `executeMethod`) y los BO de `src/bo/Session/` (`Session.js`) y `src/bo/Security/` (`Menu.js`, `Admin.js`, `User.js`) existen; el login usa
 `bcrypt` con bloqueo por intentos y la sesión guarda los perfiles N:M.
-`db/schema.dbml` (v12, 33 tablas) está escrito, en snake_case minúscula, y
+`db/schema.dbml` (v13, 36 tablas) está escrito, en snake_case minúscula, y
 espeja `db/init.sql` **más las migraciones aplicadas** (mismas tablas y
 columnas; `init.sql` sigue en v8 con 27 tablas).
 La sesión se separó a su propio subsistema.
@@ -251,6 +251,23 @@ nuevos. `scripts/manual/mas_nominas_e2e.mjs --yes` verifica 22/22 (datos en
 BD, `misRecibos`, PDF y menú `Empleado`), `pnpm test` 271/271. Seed y demo son
 repetibles.
 
+**Spec 017 (recuperación de contraseña) implementada (2026-11-22):** BO
+`Session/Recovery` con `solicitar`, `verificar` y `restablecer`, los tres
+públicos por lista blanca explícita en `Security.executeMethod`. Token de 32
+bytes en base64url; en la BD solo su SHA-256 hex, con vencimiento de 30 min,
+un solo uso e invalidación de los anteriores. `solicitar` no enumera cuentas,
+registra el intento y limita a 3 por correo/IP en 60 min; el destinatario sale
+de `persona.email`. `restablecer` es transaccional: cambia el hash, limpia el
+bloqueo, revoca refresh tokens, borra sesiones y limpia las cookies de token.
+Migración `020_recuperacion_clave.sql` (3 tablas, 2 enums, clase y 3 métodos
+con permisos a los 5 perfiles) y `db/schema.dbml` v13 (36 tablas). La cola
+`notificacion_correo` (outbox) la escribe el BO y la envía
+`scripts/envio-correos.mjs` (`pnpm correos`): `--simular`, proveedor `falso`
+por defecto o `http` con `CORREO_API_URL`/`CORREO_API_KEY`, sin SMTP.
+`pnpm test` 281/281. Diagrama `archify` refrescado (validate 9/9, visual-check
+OK en los cuatro tamaños). **Pendiente:** aplicar la 020 en Neon, correr el
+E2E con `--simular`, la pantalla del front y refrescar `graphify`.
+
 **Pendiente:** el endpoint del menú y el front (Fase 5), la pantalla
 `/payroll/pre-nomina` y los contratos de resumen, PDF y despidos (el documento
 `PROMPT-FRONT-NOMINA.md` del repo del front), y migrar las consultas de
@@ -414,15 +431,15 @@ gana la práctica.
 El modelo objetivo es la **v8 (27 tablas)**, consolidado en `db/init.sql`
 (un solo archivo en snake_case minúscula). Las migraciones agregan tablas
 (`registro_horas` en la 004; `pre_nomina`, `pre_nomina_recibo` y
-`pre_nomina_detalle` en la 014; `despido` en la 018) y `db/schema.dbml`
-refleja el estado final (v12, 33 tablas).
+`pre_nomina_detalle` en la 014; `despido` en la 018; `recuperacion_clave`, `intento_recuperacion` y `notificacion_correo` en la 020) y `db/schema.dbml`
+refleja el estado final (v13, 36 tablas).
 Las tablas transaccionales y `persona`/`usuario`/`refresh_token` usan `uuid`;
 las maestras (`perfil`, `subsistema`, `opcion`, `clase`, `metodo`, `concepto`,
 `banco`, `cargo`, `tipo_aporte_ley`, `parametro_aporte_ley`) usan `serial`.
 
 | Grupo | Tablas |
 |---|---|
-| Seguridad: identidad | usuario, perfil, usuario_perfil, refresh_token |
+| Seguridad: identidad | usuario, perfil, usuario_perfil, refresh_token, recuperacion_clave, intento_recuperacion, notificacion_correo |
 | Seguridad: estructura | subsistema, opcion, clase, metodo |
 | Seguridad: permisos | permiso_opcion, permiso_metodo |
 | Personal | persona, cuenta_bancaria, banco, cargo, contrato, contrato_salario, despido |
@@ -741,11 +758,67 @@ o datos desechables), y ninguna prueba depende de otra.
   conexión abierta en la BD). Aplicar el SQL con un cliente `pg` del proyecto
   (`new pg.Client(...).query(sql)`) funciona y respeta `DATABASE_URL`; el
   helper temporal no se versiona.
+- **`origenesPermitidos` es un array, no una función.** Es el único origen de
+  CORS y CSRF. En `Recovery` se usa `origenesPermitidos[0]` para armar el
+  enlace; llamarlo como función (`origenesPermitidos()`) rompe `solicitar` en
+  runtime con `TypeError`.
+- **El token de recuperación se compara por hash, nunca por texto plano.**
+  El enlace lleva 32 bytes en base64url (43 caracteres); solo su SHA-256 hex
+  se guarda en `recuperacion_clave`. Por eso `verificar` y `restablecer`
+  hashean lo que manda el cliente antes de consultar, y las pruebas con base
+  falsa deben simular el hash, no comparar contra el token del enlace.
+- **`FOR UPDATE OF rc` es obligatorio al consumir el enlace.** La consulta de
+  `restablecer` hace `JOIN` con `usuario` y `persona`; sin el `OF rc`,
+  PostgreSQL intenta bloquear también esas tablas. El orden de bloqueo es
+  siempre el mismo para no interbloquear dos restablecimientos simultáneos.
+- **Un `429` de recuperación se cuenta antes de buscar la cuenta.** El intento
+  se registra siempre (exista o no el correo) y el límite se aplica primero;
+  si se buscara la cuenta antes, un atacante podría medir el tiempo para
+  enumerar usuarios. La pausa fija de 120 ms cierra ese canal.
+- **El destinatario del correo nunca viene del cliente.** `solicitar` toma
+  `persona.email` de la fila encontrada; un parámetro `destinatario` distinto
+  del correo buscado se ignora. Así no se puede usar el enlace para enviar
+  correo a terceros.
+- **La cola se escribe en la transacción, el envío va después del `COMMIT`.**
+  Si el envío falla, el token ya quedó guardado y el correo queda `FALLIDO`
+  para reintentar; si se enviara dentro de la transacción, un rollback
+  dejaría un correo con un enlace que no existe.
+- **`--simular` no marca nada como enviado.** Solo imprime los pendientes; con
+  `--proveedor falso` sí se marcan (para las pruebas). Mezclarlos dejaría la
+  cola vacía sin que nadie recibiera el enlace.
 
 ## Decisiones de diseño
 
 Registro de decisiones con su motivo. Las viejas no se editan: si una cambia,
 se agrega una nueva que la reemplaza.
+
+### 2026-11-22
+
+- **La recuperación es pública por lista blanca, no por perfil.** Un visitante
+  no tiene `req.session.profiles`, así que el mapa de permisos no puede
+  autorizarlo. `Security.executeMethod` ya tenía una lista blanca anónima
+  para login/sesión/menú; se agregaron los tres métodos de `Session/Recovery`
+  con la misma forma → permiso → reflexión → ejecución. La migración aparte
+  les da permiso a los cinco perfiles para que también funcionen con sesión.
+- **El enlace de recuperación es de un solo uso y se guarda hasheado.** Token
+  aleatorio de 32 bytes, SHA-256 en la BD, vencimiento de 30 minutos y
+  consumo con `FOR UPDATE OF rc`. Motivo: un token en texto plano en la BD
+  convierte cualquier lectura de la tabla en un robo de cuentas; un enlace
+  reutilizable permite secuestrar la sesión aunque el correo se haya leído.
+- **La cola de correos es una outbox, no un envío inline.** `notificacion_correo`
+  se escribe en la misma transacción que el token; el script
+  `scripts/envio-correos.mjs` la procesa después del `COMMIT`. Motivo: el
+  profesor pidió un script separado y sin SMTP, y un proveedor caído no debe
+  impedir que se cree el enlace ni dejar un token sin correo.
+- **Falso por defecto, HTTP opcional, sin dependencias nuevas.** El script
+  usa `fetch` contra `CORREO_API_URL` con `Bearer CORREO_API_KEY`; sin
+  credenciales se queda en `falso` y `--simular` solo imprime. Motivo: no hay
+  proveedor contratado en este entorno y la feature anterior (recibos por
+  correo) aún no tiene cuenta; el adaptador queda listo sin instalar nada.
+- **Restablecer revoca todo, no solo la clave actual.** Además del hash se
+  borran los refresh tokens, las sesiones y las cookies del navegador, y se
+  encola un aviso al mismo correo. Motivo: si la clave se olvidó porque estaba
+  comprometida, dejar una sesión viva deja la puerta abierta.
 
 ### 2026-11-20
 

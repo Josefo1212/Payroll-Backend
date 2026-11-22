@@ -623,3 +623,49 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
   `Empleado`. `pnpm test` **271/271**. Seed y demo se corrieron dos veces: la
   segunda omitió todo lo ya procesado sin duplicados. Sin cambio de esquema,
   BO, permisos ni topología: no se refrescan `archify` ni el grafo.
+
+## 2026-11-22 — Recuperación de contraseña (spec 017)
+
+- **Motivo.** Un usuario que olvida su clave no tiene sesión con la que
+  autorizar un método de `/execute`. Había que ofrecer un enlace de un solo
+  uso sin acoplar el envío de correo al servidor ni depender de SMTP (el
+  profesor pidió un script) y sin proveedor configurado en este entorno.
+- **Contrato.** Tres métodos nuevos de `Session/Recovery`: `solicitar(correo)`,
+  `verificar(token)` y `restablecer(token, nuevaClave)`. Los tres entran en
+  la lista blanca anónima de `Security.executeMethod`, junto al login y al
+  `refresh`, con el mismo orden forma → permiso → reflexión → ejecución.
+  La migración `020` además les da permiso al perfil `Publico` y a los cuatro
+  perfiles autenticados por si el front los llama con sesión.
+- **Token.** 32 bytes aleatorios en base64url (43 caracteres). En la BD solo
+  el SHA-256 hex de 64 caracteres, nunca el texto plano. Vence en 30 minutos,
+  se marca como usado al consumirlo y `solicitar` invalida los enlaces
+  anteriores del usuario. `verificar` no consume el enlace; `restablecer` lo
+  bloquea con `SELECT ... FOR UPDATE OF rc` en la misma transacción.
+- **Sin enumeración y sin abuso.** `solicitar` devuelve el mismo mensaje
+  exista o no la cuenta, inactiva o no, y siempre registra el intento. Tres
+  intentos por correo **o** IP en 60 minutos devuelven `429`. La pausa fija de
+  120 ms evita filtrar la existencia de la cuenta por el tiempo de respuesta.
+- **Destino y outbox.** El correo se deriva de `persona.email` del usuario
+  encontrado; el cliente solo manda el correo que dice olvidó. El BO escribe
+  `notificacion_correo` en la misma transacción que el token (estados
+  `PENDIENTE`, `ENVIANDO`, `ENVIADO`, `FALLIDO`). `scripts/envio-correos.mjs`
+  lo procesa después del `COMMIT`: `--simular` imprime sin marcar nada,
+  `--proveedor falso` (por defecto) marca como enviado y `--proveedor http`
+  hace `POST` a `CORREO_API_URL` con `Bearer CORREO_API_KEY`. Sin SMTP y sin
+  dependencias nuevas. `pnpm correos` expone el script.
+- **Revocación.** `restablecer` cambia el hash con bcrypt, deja
+  `debe_cambiar_clave = false`, limpia `intentos_fallidos` y `bloqueado_hasta`,
+  revoca todos los refresh tokens, borra las sesiones del usuario y limpia
+  las cookies `access_token`/`refresh_token`. Además encola un aviso de
+  seguridad al mismo correo.
+- **Esquema y verificación.** Migración `020` idempotente (dos enums, tres
+  tablas, clase `Session/Recovery` y tres métodos con permisos); espejo
+  `db/schema.dbml` v13 (36 tablas). `pnpm test` **281/281**, incluidas 10
+  pruebas nuevas con base falsa en `test/recuperacionClave.test.js` que
+  comprueban el hash del token, la no enumeración, el límite, el vencimiento,
+  la revocación y la autorización anónima. Diagrama `archify` refrescado con
+  el nuevo BO, la cola y la vista de recuperación (validate 9/9, 0 errores y
+  0 avisos; visual-check sin desbordes en los cuatro tamaños).
+- **Pendiente.** Aplicar la migración 020 en un branch de Neon y correr el
+  E2E real con `--simular`; la pantalla del front y el proveedor de correo
+  quedan para otra tarea. Falta refrescar el grafo `graphify`.
