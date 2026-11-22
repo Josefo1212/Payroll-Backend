@@ -78,3 +78,61 @@ findUserActiveById: |
   SELECT activo
   FROM usuario
   WHERE id = $1
+
+# ---------------------------------------------------------------------------
+# Recuperación de contraseña (Session/Recovery)
+# ---------------------------------------------------------------------------
+buscarUsuarioPorCorreo: |
+  SELECT u.id, u.activo, p.email
+  FROM usuario u
+  JOIN persona p ON p.id = u.persona_id
+  WHERE lower(p.email) = lower($1)
+
+contarIntentosRecuperacion: |
+  SELECT count(*)::int AS total
+  FROM intento_recuperacion
+  WHERE (lower(correo) = lower($1) OR ip = $2)
+    AND creado_en > NOW() - make_interval(mins => $3)
+
+insertarIntentoRecuperacion: |
+  INSERT INTO intento_recuperacion (correo, ip)
+  VALUES ($1, $2)
+
+invalidarRecuperacionesDeUsuario: |
+  UPDATE recuperacion_clave
+     SET usado_en = NOW()
+   WHERE usuario_id = $1
+     AND usado_en IS NULL
+
+insertarRecuperacion: |
+  INSERT INTO recuperacion_clave (usuario_id, token_hash, expira_en, ip)
+  VALUES ($1, $2, NOW() + make_interval(mins => $3), $4)
+  RETURNING id, expira_en
+
+buscarRecuperacionPorHash: |
+  SELECT rc.id, rc.usuario_id, rc.expira_en, rc.usado_en, u.activo, p.email
+  FROM recuperacion_clave rc
+  JOIN usuario u ON u.id = rc.usuario_id
+  JOIN persona p ON p.id = u.persona_id
+  WHERE rc.token_hash = $1
+
+buscarRecuperacionParaConsumir: |
+  SELECT rc.id, rc.usuario_id, rc.expira_en, rc.usado_en, u.activo
+  FROM recuperacion_clave rc
+  JOIN usuario u ON u.id = rc.usuario_id
+  WHERE rc.token_hash = $1
+  FOR UPDATE OF rc
+
+actualizarClavePorRecuperacion: |
+  UPDATE usuario
+     SET password_hash = $2,
+         debe_cambiar_clave = false,
+         intentos_fallidos = 0,
+         bloqueado_hasta = NULL,
+         updated_at = NOW()
+   WHERE id = $1
+
+insertarNotificacion: |
+  INSERT INTO notificacion_correo (tipo, destinatario, asunto, cuerpo)
+  VALUES ($1, $2, $3, $4)
+  RETURNING id

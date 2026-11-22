@@ -12,3 +12,16 @@ export const MAX_FALLOS_LOGIN_POR_IP = Number(
 export const MINUTOS_VENTANA_LOGIN = Number(
   process.env.LOGIN_RATE_WINDOW_MINUTES || 15,
 );
+
+// Recuperación de contraseña: enlace de un solo uso y control de frecuencia.
+export const RECUPERACION_TTL_MINUTOS = Number(
+  process.env.RECUPERACION_TTL_MINUTOS || 30,
+);
+export const RECUPERACION_MAX_SOLICITUDES = Number(
+  process.env.RECUPERACION_MAX_SOLICITUDES || 3,
+);
+export const RECUPERACION_VENTANA_MINUTOS = Number(
+  process.env.RECUPERACION_VENTANA_MINUTOS || 60,
+);
+export const RECUPERACION_URL =
+  process.env.RECUPERACION_URL || "/recuperar-clave";

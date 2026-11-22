@@ -51,8 +51,12 @@ class TokenService {
     return { valor, hash: this.hashRefresh(valor) };
   };
 
-  hashRefresh = (valor) =>
+  // Hash reutilizable: refresh tokens y enlaces de recuperación comparten
+  // el mismo algoritmo, sin guardar nunca el valor en texto plano.
+  hashToken = (valor) =>
     createHash("sha256").update(bytesDe(valor)).digest("hex");
+
+  hashRefresh = (valor) => this.hashToken(valor);
 
   expiracionRefresh = () => {
     const ms = REFRESH_TTL_DIAS * 24 * 60 * 60 * 1000;
