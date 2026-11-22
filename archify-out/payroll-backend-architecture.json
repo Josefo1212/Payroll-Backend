@@ -32,17 +32,6 @@
         "note": "Forma, permiso, reflexión y ejecución, en ese orden."
       },
       {
-        "id": "datos",
-        "label": "Datos y seguridad",
-        "focus": [
-          "db",
-          "queries",
-          "neon",
-          "sesion"
-        ],
-        "note": "Solo los objetos de negocio tocan la base, a través del componente de datos."
-      },
-      {
         "id": "nomina",
         "label": "Subsistema Payroll",
         "focus": [
@@ -63,6 +52,20 @@
           "neon"
         ],
         "note": "Generar → guardar → confirmar: el borrador (pre_nomina*) se vuelve recibo final y desaparece."
+      },
+      {
+        "id": "recuperacion",
+        "label": "Recuperación de clave",
+        "focus": [
+          "cliente",
+          "security",
+          "bo",
+          "db",
+          "queries",
+          "correos",
+          "neon"
+        ],
+        "note": "solicitar/verificar/restablecer son públicos; el token solo se guarda hasheado y el correo sale por la cola outbox."
       }
     ]
   },
@@ -117,7 +120,7 @@
       "type": "backend",
       "label": "Objetos de negocio",
       "sublabel": "Session · Security · Payroll",
-      "tag": "Session·Token │ Menu·Admin·User │ Payroll ×10",
+      "tag": "Session ×3 │ Security ×3 │ Payroll ×10",
       "pos": [
         710,
         220
@@ -149,7 +152,7 @@
       "sublabel": "query() · transaction()",
       "tag": "Database.js",
       "pos": [
-        970,
+        950,
         220
       ],
       "size": [
@@ -163,9 +166,9 @@
       "label": "PostgreSQL · Neon",
       "sublabel": "pool máx 10",
       "brand": "postgresql",
-      "tag": "33 tablas · sesion · pre_nomina* · despido",
+      "tag": "36 tablas · sesion · pre_nomina* · outbox",
       "pos": [
-        1170,
+        1150,
         220
       ],
       "size": [
@@ -225,7 +228,22 @@
       "sublabel": "global · por BO",
       "tag": "SQL parametrizado $1, $2",
       "pos": [
-        970,
+        950,
+        60
+      ],
+      "size": [
+        170,
+        68
+      ]
+    },
+    {
+      "id": "correos",
+      "type": "backend",
+      "label": "Cola de correos",
+      "sublabel": "envio-correos.mjs",
+      "tag": "outbox · falso / http · sin SMTP",
+      "pos": [
+        1150,
         60
       ],
       "size": [
@@ -247,6 +265,7 @@
         "writer",
         "services",
         "queries",
+        "correos",
         "db"
       ]
     },
@@ -370,6 +389,15 @@
       "to": "neon",
       "label": "SQL parametrizado",
       "labelDy": 56
+    },
+    {
+      "id": "neon-correos",
+      "from": "neon",
+      "to": "correos",
+      "label": "script lee outbox",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "variant": "dashed"
     }
   ],
   "cards": [
@@ -395,7 +423,8 @@
       "title": "Datos",
       "items": [
         "Solo los BO tocan la base, con parámetros",
-        "Sesión en PostgreSQL; SQL en queries.yaml"
+        "Recovery guarda el hash del token y encola notificacion_correo",
+        "El script envía la cola sin SMTP"
       ]
     },
     {
