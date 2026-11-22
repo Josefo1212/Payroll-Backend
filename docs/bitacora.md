@@ -672,6 +672,24 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
   outbox: el hash es irreversible y alguien tiene que tener el token para
   armar el correo. Se mitiga con acceso restringido a la BD, token de un solo
   uso y vencimiento de 30 minutos.
-- **Pendiente.** Aplicar la migración 020 en un branch de Neon y correr el
-  E2E real con `--simular`; la pantalla del front y el proveedor de correo
-  quedan para otra tarea. Falta refrescar el grafo `graphify`.
+- **Aplicación en Neon (2026-11-22).** No había `neonctl` ni `NEON_API_KEY`
+  para crear un branch nuevo, pero el endpoint configurado (`ep-rough-pine-...`)
+  es el branch de desarrollo documentado y la migración es aditiva. Se aplicó
+  con un cliente `pg` del proyecto (no `psql`, que se cuelga en este entorno):
+  pasó de 33 a 36 tablas, creó los 2 enums, la clase `Session/Recovery` y sus
+  3 métodos.
+- **Corrección 021.** La 020 sembró permisos para `Publico` y `GerenteRRHH`,
+  que **no existen** en la base viva: los perfiles son `Superusuario`,
+  `Administrador`, `RRHH` y `Empleado`. RRHH se quedó sin los tres métodos.
+  Como una migración ya aplicada no se edita, la `021_permisos_recuperacion_rrhh.sql`
+  agrega los permisos faltantes. Verificado: los cuatro perfiles reales tienen
+  `solicitar`, `verificar` y `restablecer` (12 filas).
+- **E2E real (2026-11-22).** Script temporal no versionado con usuario
+  desechable: alta de persona/usuario, `solicitar`, token solo hasheado, correo
+  en outbox, `scripts/envio-correos.mjs --simular` imprime sin marcar,
+  `verificar` válido, `restablecer` cambia el hash bcrypt, enlace consumido,
+  aviso de seguridad encolado y reutilización rechazada con `400`. **12/12 OK**.
+  Limpieza confirmada: 0 personas, usuarios, correos, intentos ni tokens
+  desechables; 0 tokens huérfanos.
+- **Pendiente.** La pantalla del front y el proveedor de correo quedan para
+  otra tarea. Falta refrescar el grafo `graphify`.

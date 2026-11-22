@@ -265,8 +265,11 @@ con permisos a los 5 perfiles) y `db/schema.dbml` v13 (36 tablas). La cola
 `scripts/envio-correos.mjs` (`pnpm correos`): `--simular`, proveedor `falso`
 por defecto o `http` con `CORREO_API_URL`/`CORREO_API_KEY`, sin SMTP.
 `pnpm test` 281/281. Diagrama `archify` refrescado (validate 9/9, visual-check
-OK en los cuatro tamaños). **Pendiente:** aplicar la 020 en Neon, correr el
-E2E con `--simular`, la pantalla del front y refrescar `graphify`.
+OK en los cuatro tamaños). **Aplicada en Neon** el 2026-11-22 (33 → 36 tablas):
+la 020 creó las tablas/enums/clase/métodos y la 021 corrigió los permisos de
+`RRHH`, que la 020 había sembrado con el nombre inexistente `GerenteRRHH`.
+E2E real **12/12** con usuario desechable y limpieza verificada.
+**Pendiente:** la pantalla del front y refrescar `graphify`.
 
 **Pendiente:** el endpoint del menú y el front (Fase 5), la pantalla
 `/payroll/pre-nomina` y los contratos de resumen, PDF y despidos (el documento
@@ -793,6 +796,12 @@ o datos desechables), y ninguna prueba depende de otra.
   Es inherente al patrón outbox: el hasheo es irreversible. Mitigación:
   acceso restringido a la BD, el token se consume en un solo uso y vence en
   30 minutos; el envío no se hace dentro de la transacción.
+- **Los perfiles reales son `Superusuario`, `Administrador`, `RRHH` y
+  `Empleado`.** No existen `Publico` (el acceso anónimo lo da la lista blanca
+  de `executeMethod`) ni `GerenteRRHH` (en la BD se llama `RRHH`). La 020
+  sembró permisos de `Recovery` con esos dos nombres inexistentes y RRHH se
+  quedó fuera; la 021 lo corrigió. Antes de sembrar `permiso_metodo` por
+  nombre, hay que consultar `perfil` o reutilizar los nombres del seed vivo.
 
 ## Decisiones de diseño
 
