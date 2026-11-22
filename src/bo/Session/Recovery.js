@@ -11,6 +11,8 @@ import {
   RECUPERACION_VENTANA_MINUTOS,
 } from "../../config/security.js";
 
+const COOKIE_ACCESS = "access_token";
+const COOKIE_REFRESH = "refresh_token";
 const CORREO_MAX = 120;
 const TOKEN_BYTES = 32;
 const TOKEN_PATRON = /^[A-Za-z0-9_-]{43}$/;
@@ -134,5 +136,50 @@ export class Recovery {
     );
 
     return { valida };
+  }
+
+  async restablecer(token, nuevaClave) {
+    const valor = validarToken(token);
+    passwordService.validar(nuevaClave);
+    const hash = await passwordService.hashear(nuevaClave);
+
+    await this.#db.transaction(async (tx) => {
+      const { rows } = await tx.query(queries.buscarRecuperacionParaConsumir, [
+        tokenService.hashToken(valor),
+      ]);
+      const fila = rows[0];
+
+      if (
+        !fila?.activo ||
+        fila.usado_en ||
+        new Date(fila.expira_en).getTime() <= Date.now()
+      ) {
+        throw new ErrorNegocio(MENSAJE_INVALIDO, 400);
+      }
+
+      await tx.query(queries.actualizarClavePorRecuperacion, [
+        fila.usuario_id,
+        hash,
+      ]);
+      await tx.query(queries.invalidarRecuperacionesDeUsuario, [fila.usuario_id]);
+      await tx.query(queries.revokeAllUserTokens, [fila.usuario_id]);
+      await tx.query(queries.borrarSesionesDeUsuario, [fila.usuario_id]);
+      await tx.query(queries.insertarNotificacion, [
+        "RECUPERACION_CLAVE",
+        fila.email,
+        "Tu contraseña fue actualizada",
+        "Tu contraseña fue cambiada mediante el enlace de recuperación. " +
+          "Si no fuiste tú, contacta al administrador.",
+      ]);
+    });
+
+    const res = this.#req?.res;
+    if (res?.clearCookie) {
+      res.clearCookie(COOKIE_ACCESS, tokenService.opcionesBorradoCookie());
+      res.clearCookie(COOKIE_REFRESH, tokenService.opcionesBorradoCookie());
+    }
+
+    console.log("Recuperación de contraseña: clave restablecida.");
+    return { ok: true };
   }
 }

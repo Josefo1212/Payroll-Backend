@@ -117,9 +117,10 @@ buscarRecuperacionPorHash: |
   WHERE rc.token_hash = $1
 
 buscarRecuperacionParaConsumir: |
-  SELECT rc.id, rc.usuario_id, rc.expira_en, rc.usado_en, u.activo
+  SELECT rc.id, rc.usuario_id, rc.expira_en, rc.usado_en, u.activo, p.email
   FROM recuperacion_clave rc
   JOIN usuario u ON u.id = rc.usuario_id
+  JOIN persona p ON p.id = u.persona_id
   WHERE rc.token_hash = $1
   FOR UPDATE OF rc
 
