@@ -269,8 +269,19 @@ class Security {
       method === "getOptions" &&
       !req?.session?.userID;
 
+    // La recuperación de clave es pública: quien olvidó la contraseña no
+    // tiene sesión con la que autorizar el método.
+    const esRecuperacionAnonima =
+      subsystem === "Session" &&
+      clase === "Recovery" &&
+      (method === "solicitar" ||
+        method === "verificar" ||
+        method === "restablecer") &&
+      !req?.session?.userID;
+
     const esPermitidoConCambioClave =
-      subsystem === "Session" && clase === "Session" && method === "logout";
+      (subsystem === "Session" && clase === "Session" && method === "logout") ||
+      (subsystem === "Session" && clase === "Recovery");
 
     if (req?.session?.userID && req?.session?.debeCambiarClave && !esPermitidoConCambioClave && !(subsystem === "Security" && clase === "User" && method === "cambiarClave")) {
       console.warn(
@@ -285,6 +296,7 @@ class Security {
     const autorizado =
       esMetodoSesionAnonimo ||
       esGetOptionsAnonimo ||
+      esRecuperacionAnonima ||
       perfilesEfectivos.some((perfilId) =>
         this.getPermissionMethod(llaveMetodo(subsystem, clase, method, perfilId)),
       );
