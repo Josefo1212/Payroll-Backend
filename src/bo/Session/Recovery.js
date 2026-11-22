@@ -45,7 +45,7 @@ const validarToken = (token) => {
 };
 
 const urlDeRecuperacion = (token) => {
-  const base = origenesPermitidos()[0] ?? "http://localhost:5173";
+  const base = origenesPermitidos[0] ?? "http://localhost:5173";
   const ruta = RECUPERACION_URL.startsWith("http")
     ? RECUPERACION_URL
     : `${base}${RECUPERACION_URL.startsWith("/") ? "" : "/"}${RECUPERACION_URL}`;
