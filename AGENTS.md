@@ -786,6 +786,13 @@ o datos desechables), y ninguna prueba depende de otra.
 - **`--simular` no marca nada como enviado.** Solo imprime los pendientes; con
   `--proveedor falso` sí se marcan (para las pruebas). Mezclarlos dejaría la
   cola vacía sin que nadie recibiera el enlace.
+- **Riesgo residual: el cuerpo de `notificacion_correo` sí contiene el token
+  en claro.** `recuperacion_clave` guarda solo el SHA-256, pero la outbox
+  necesita el enlace para enviarlo; mientras esté `PENDIENTE` (y después, para
+  auditoría) el texto del correo lo expone a quien pueda leer esa tabla.
+  Es inherente al patrón outbox: el hasheo es irreversible. Mitigación:
+  acceso restringido a la BD, el token se consume en un solo uso y vence en
+  30 minutos; el envío no se hace dentro de la transacción.
 
 ## Decisiones de diseño
 

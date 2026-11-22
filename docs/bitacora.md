@@ -666,6 +666,12 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
   la revocación y la autorización anónima. Diagrama `archify` refrescado con
   el nuevo BO, la cola y la vista de recuperación (validate 9/9, 0 errores y
   0 avisos; visual-check sin desbordes en los cuatro tamaños).
+- **Riesgo residual.** `recuperacion_clave` guarda solo el SHA-256 del token,
+  pero el cuerpo de `notificacion_correo` contiene el enlace en claro mientras
+  el correo está pendiente (y después, para auditoría). Es inherente a la
+  outbox: el hash es irreversible y alguien tiene que tener el token para
+  armar el correo. Se mitiga con acceso restringido a la BD, token de un solo
+  uso y vencimiento de 30 minutos.
 - **Pendiente.** Aplicar la migración 020 en un branch de Neon y correr el
   E2E real con `--simular`; la pantalla del front y el proveedor de correo
   quedan para otra tarea. Falta refrescar el grafo `graphify`.
