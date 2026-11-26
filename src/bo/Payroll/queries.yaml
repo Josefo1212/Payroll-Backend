@@ -532,6 +532,20 @@ pagarRecibosPeriodo: |
      AND r.estado = 'PENDIENTE'
   RETURNING id
 
+findRecibosParaCorreoPorPeriodo: |
+  SELECT r.id, r.persona_id, r.periodo_nomina_id, r.contrato_id,
+         r.fecha_emision, r.total_asignaciones, r.total_deducciones,
+         r.monto_total, r.estado, r.fecha_pago, r.metodo_pago,
+         r.referencia_pago, r.cuenta_bancaria_id, r.pagado_por,
+         p.cedula, p.primer_nombre, p.primer_apellido, p.email,
+         pn.fecha_inicio, pn.fecha_fin, pn.frecuencia, pn.descripcion
+  FROM recibo_pago r
+  JOIN persona p ON p.id = r.persona_id
+  JOIN periodo_nomina pn ON pn.id = r.periodo_nomina_id
+  WHERE r.periodo_nomina_id = $1
+    AND r.estado = 'PAGADO'
+  ORDER BY p.primer_apellido, p.primer_nombre, r.id
+
 deleteDetallesPorPeriodo: |
   DELETE FROM detalle_recibo
    WHERE recibo_pago_id IN (

@@ -3,6 +3,9 @@ export const MAX_INTENTOS_FALLIDOS = Number(
 );
 export const MINUTOS_BLOQUEO = Number(process.env.LOGIN_BLOCK_MINUTES || 15);
 
+export const CORREO_MAX = 120;
+export const MENSAJE_CORREO_INVALIDO = "El email no tiene un formato válido.";
+
 // Límite por IP de intentos fallidos de login (fuerza bruta distribuida).
 // Es independiente del bloqueo por cuenta: aquel protege una cuenta, este
 // protege el endpoint desde una misma IP.

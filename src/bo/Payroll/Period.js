@@ -3,6 +3,9 @@ import { queries } from "./loader.js";
 import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { PayrollWriter } from "./PayrollWriter.js";
 import { textoService } from "../../services/TextoService.js";
+import { reciboPdfService } from "../../services/ReciboPdfService.js";
+import { notificacionService, esCorreoValido } from "../../services/NotificacionService.js";
+import { aFechaISO } from "./_fechas.js";
 
 const FECHA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -11,6 +14,12 @@ const FECHA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
 const monto = (valor) => new Decimal(valor ?? 0).toFixed(2);
 const FRECUENCIAS = new Set(["SEMANAL", "QUINCENAL", "MENSUAL"]);
 const METODOS_PAGO = new Set(["TRANSFERENCIA", "PAGO_MOVIL", "EFECTIVO", "CHEQUE"]);
+const METODOS_PAGO_TEXTO = {
+  TRANSFERENCIA: "Transferencia",
+  PAGO_MOVIL: "Pago móvil",
+  EFECTIVO: "Efectivo",
+  CHEQUE: "Cheque",
+};
 
 export class Period {
   #db;
@@ -176,8 +185,16 @@ export class Period {
 
     const referenciaLimpia = textoService.opcional(referenciaPago, "referencia_pago", 60);
 
+    const etiquetaPeriodo = String(
+      periodo.descripcion ||
+        `${aFechaISO(periodo.fecha_inicio)} al ${aFechaISO(periodo.fecha_fin)}`,
+    )
+      .trim()
+      .slice(0, 170);
+    const asunto = `Recibo de pago — ${etiquetaPeriodo}`.slice(0, 200);
+
     return this.#db.transaction(async (cliente) => {
-      const { rows: recibos } = await cliente.query(queries.pagarRecibosPeriodo, [
+      const { rows: pagados } = await cliente.query(queries.pagarRecibosPeriodo, [
         periodo.id,
         fechaPago,
         metodoPago,
@@ -192,9 +209,66 @@ export class Period {
         new Date(),
       ]);
 
+      const { rows: recibos } = await cliente.query(
+        queries.findRecibosParaCorreoPorPeriodo,
+        [periodo.id],
+      );
+      let encolados = 0;
+      let omitidos = 0;
+
+      for (const recibo of recibos) {
+        if (!esCorreoValido(recibo.email)) {
+          omitidos += 1;
+          continue;
+        }
+
+        const nombre = [recibo.primer_nombre, recibo.primer_apellido]
+          .filter(Boolean)
+          .join(" ");
+        const cuerpo = [
+          `Estimado/a ${nombre}:`,
+          "",
+          `Adjunto el recibo de pago correspondiente al período ${etiquetaPeriodo}.`,
+          `Fecha de pago: ${aFechaISO(fechaPago)}`,
+          `Neto a pagar: ${monto(recibo.monto_total)}`,
+          `Método de pago: ${METODOS_PAGO_TEXTO[metodoPago] ?? metodoPago}`,
+          "",
+          "Atentamente,",
+          "Sistema de Nómina",
+        ].join("\n");
+
+        const encolado = await notificacionService.encolar(
+          cliente,
+          {
+            tipo: "RECIBO_PAGO",
+            destinatario: recibo.email,
+            asunto,
+            cuerpo,
+            referenciaId: recibo.id,
+          },
+          async () => {
+            const { rows: detalle } = await cliente.query(
+              queries.findDetallePorRecibo,
+              [recibo.id],
+            );
+            return {
+              adjuntoNombre: reciboPdfService.nombreArchivo(recibo),
+              adjunto: await reciboPdfService.generar(recibo, detalle),
+            };
+          },
+        );
+        if (encolado) {
+          encolados += 1;
+        } else {
+          omitidos += 1;
+        }
+      }
+
       return {
         periodo: actualizado[0],
-        recibosPagados: recibos.length,
+        recibosPagados: pagados.length,
+        encolados,
+        omitidos,
       };
     });
   }
