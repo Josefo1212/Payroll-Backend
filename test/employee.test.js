@@ -231,6 +231,25 @@ test("despedir sin email completa el despido sin encolar correo", async () => {
   assert.equal(resultado.contrato.estado, "FINALIZADO");
 });
 
+test("despedir con un correo almacenado de más de 120 caracteres omite el aviso", async () => {
+  const correo = `${"a".repeat(114)}@x.test`;
+  const db = crearDb({ persona: { ...PERSONA, email: correo } });
+  const original = console.warn;
+  console.warn = () => {};
+  try {
+    const resultado = await crearEmployee(db).despedir(
+      PERSONA_ID,
+      "RENUNCIA",
+      "2026-11-18",
+    );
+    assert.equal(resultado.correoEncolado, false);
+    assert.equal(db.notificaciones.length, 0);
+    assert.equal(resultado.despido.id, DESPIDO_ID);
+  } finally {
+    console.warn = original;
+  }
+});
+
 test("un fallo al encolar no revierte el despido", async () => {
   const db = crearDb({ fallarCorreo: true });
   const original = console.error;

@@ -10,32 +10,15 @@ import {
   RECUPERACION_URL,
   RECUPERACION_VENTANA_MINUTOS,
 } from "../../config/security.js";
+import { validarCorreo } from "../../services/NotificacionService.js";
 
 const COOKIE_ACCESS = "access_token";
 const COOKIE_REFRESH = "refresh_token";
-const CORREO_MAX = 120;
 const TOKEN_BYTES = 32;
 const TOKEN_PATRON = /^[A-Za-z0-9_-]{43}$/;
 const MENSAJE_ENVIADO =
   "Si la cuenta existe, enviamos un correo con las instrucciones.";
 const MENSAJE_INVALIDO = "El enlace no es válido o ya venció.";
-
-const normalizarCorreo = (correo) => {
-  if (typeof correo !== "string") {
-    throw new ErrorNegocio("El correo es obligatorio.", 400);
-  }
-
-  const valor = correo.trim().toLowerCase();
-  if (
-    valor.length === 0 ||
-    valor.length > CORREO_MAX ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)
-  ) {
-    throw new ErrorNegocio("El correo no tiene un formato válido.", 400);
-  }
-
-  return valor;
-};
 
 const validarToken = (token) => {
   if (typeof token !== "string" || !TOKEN_PATRON.test(token)) {
@@ -68,7 +51,7 @@ export class Recovery {
   }
 
   async solicitar(correo) {
-    const destino = normalizarCorreo(correo);
+    const destino = validarCorreo(correo);
     const ip = this.#req?.ip ?? null;
 
     await this.#db.transaction(async (tx) => {

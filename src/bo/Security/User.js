@@ -6,6 +6,7 @@ import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { passwordService } from "../../services/PasswordService.js";
 import { tokenService } from "../../services/TokenService.js";
 import { textoService } from "../../services/TextoService.js";
+import { validarCorreo } from "../../services/NotificacionService.js";
 
 const PERFIL_PROTEGIDO = "Superusuario";
 
@@ -26,7 +27,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // un 22001 de PostgreSQL (que hoy termina en 500) en un 400 que nombra el
 // campo. Los formatos también se validan acá: un email sin @ o un username
 // con espacios no debe llegar a la BD.
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME = /^[A-Za-z0-9._-]+$/;
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const SEXOS = new Set(["M", "F"]);
@@ -80,13 +80,7 @@ const validarOpcion = (valor, campo, permitidos) => {
   return valor;
 };
 
-const validarEmail = (valor) => {
-  const email = opcionalTexto(valor, "email", 120);
-  if (email && !EMAIL.test(email)) {
-    throw new ErrorNegocio("El email no tiene un formato válido.", 400);
-  }
-  return email;
-};
+const validarEmail = (valor) => validarCorreo(valor, { opcional: true });
 
 export class User {
   #db;

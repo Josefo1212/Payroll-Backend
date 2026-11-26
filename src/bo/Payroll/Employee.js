@@ -4,7 +4,10 @@ import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { textoService } from "../../services/TextoService.js";
 import { usuarioIdDeSesion } from "./_scope.js";
 import { aFechaISO, esFechaISOValida } from "./_fechas.js";
-import { notificacionService } from "../../services/NotificacionService.js";
+import {
+  notificacionService,
+  validarCorreo,
+} from "../../services/NotificacionService.js";
 
 const ESTADOS = new Set(["ACTIVO", "INACTIVO", "TODOS"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -200,6 +203,12 @@ export class Employee {
       const nombre = [persona.primer_nombre, persona.primer_apellido]
         .filter(Boolean)
         .join(" ");
+      let destinatario = null;
+      try {
+        destinatario = validarCorreo(persona.email, { opcional: true });
+      } catch {
+        console.warn("Correo de la persona no válido; no se encola el aviso.");
+      }
       const asunto = `Notificación de despido — ${nombre}`.slice(0, 200);
       const cuerpo = [
         `Estimado/a ${nombre}:`,
@@ -217,7 +226,7 @@ export class Employee {
 
       const correoEncolado = await notificacionService.encolar(cliente, {
         tipo: "DESPIDO",
-        destinatario: persona.email,
+        destinatario,
         asunto,
         cuerpo,
         referenciaId: insertados[0].id,
