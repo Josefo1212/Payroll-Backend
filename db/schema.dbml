@@ -1,5 +1,5 @@
 // ==========================================
-// SISTEMA DE NÓMINA — MODELO DE DATOS v13 (36 tablas)
+// SISTEMA DE NÓMINA — MODELO DE DATOS v14 (36 tablas)
 // Regla: tablas transaccionales -> UUID; tablas maestras -> serial (int)
 // v8: se agrega refresh_token (sesiones JWT con rotación)
 // v10: se agrega la pre-nómina (pre_nomina, pre_nomina_recibo,
@@ -8,6 +8,8 @@
 // v12: se agrega despido y el enum motivo_despido (migración 018)
 // v13: se agrega la recuperación de clave: recuperacion_clave,
 //      intento_recuperacion y notificacion_correo (migración 020)
+// v14: la cola de correos acepta recibos pagados y despidos, con adjunto
+//      y deduplicación por referencia (migración 022)
 //
 // Seguridad:
 //   persona > usuario > usuario_perfil < Perfil
@@ -162,6 +164,8 @@ Enum estado_notificacion {
 // Tipo de notificación; crece cuando se agreguen los recibos por correo
 Enum tipo_notificacion {
   RECUPERACION_CLAVE
+  RECIBO_PAGO
+  DESPIDO
 }
 
 // ------------------------------------------
@@ -289,9 +293,13 @@ Table notificacion_correo {
   ultimo_error text
   creado_en timestamptz [not null, default: `now()`]
   enviado_en timestamptz
+  referencia_id uuid
+  adjunto_nombre varchar(120)
+  adjunto bytea
 
   indexes {
     (estado, creado_en) [name: 'idx_notificacion_correo_estado']
+    (tipo, referencia_id, destinatario) [name: 'idx_notificacion_correo_referencia', note: 'Único parcial donde referencia_id no es nulo']
   }
 
   Note: 'Outbox: la escriben los BO en la misma transacción y la envía scripts/envio-correos.mjs.'
