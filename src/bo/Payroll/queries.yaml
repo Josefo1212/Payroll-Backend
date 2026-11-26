@@ -940,7 +940,7 @@ findDespidosDePersona: |
   ORDER BY d.fecha_despido DESC
 
 findPersonaForUpdate: |
-  SELECT id, cedula, primer_nombre, primer_apellido, estado
+  SELECT id, cedula, primer_nombre, primer_apellido, email, estado
   FROM persona
   WHERE id = $1
   FOR UPDATE

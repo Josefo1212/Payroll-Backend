@@ -25,6 +25,7 @@ const PERSONA = {
   cedula: "V-14567890",
   primer_nombre: "Luis",
   primer_apellido: "Gómez",
+  email: "luis@ejemplo.test",
   estado: "ACTIVO",
 };
 
@@ -48,12 +49,18 @@ function crearDb({
   motivos = MOTIVOS,
   tokens = 2,
   sesiones = 1,
+  fallarCorreo = false,
 } = {}) {
   const llamadas = [];
   const ejecutadas = [];
+  const notificaciones = [];
 
   const responder = async (texto, params = []) => {
     llamadas.push({ texto, params });
+
+    if (texto.startsWith("SAVEPOINT") || texto.startsWith("RELEASE") || texto.startsWith("ROLLBACK TO")) {
+      return { rows: [] };
+    }
 
     if (texto === queries.listarMotivosDespido) {
       return { rows: motivos.map((motivo) => ({ motivo })) };
@@ -117,6 +124,21 @@ function crearDb({
       ejecutadas.push("borrarSesiones");
       return { rows: [], rowCount: sesiones };
     }
+    if (texto === sessionQueries.insertarNotificacionReferencia) {
+      if (fallarCorreo) {
+        throw new Error("outbox no disponible");
+      }
+      const notificacion = {
+        tipo: params[0],
+        destinatario: params[1],
+        asunto: params[2],
+        cuerpo: params[3],
+        referenciaId: params[4],
+      };
+      notificaciones.push(notificacion);
+      ejecutadas.push("encolarCorreo");
+      return { rows: [{ id: "not-1" }] };
+    }
     if (texto === queries.listarDespidosRegistro) {
       return { rows: despidos };
     }
@@ -127,6 +149,7 @@ function crearDb({
   const db = {
     llamadas,
     ejecutadas,
+    notificaciones,
     query: responder,
     transaction: async (callback) => {
       llamadas.push({ texto: "BEGIN", params: [] });
@@ -165,11 +188,65 @@ test("despedir cierra contrato, persona, usuario, tokens y sesiones", async () =
     "desactivarUsuario",
     "revocarTokens",
     "borrarSesiones",
+    "encolarCorreo",
   ]);
 
   const insert = db.llamadas.find((llamada) => llamada.texto === queries.insertDespido);
   assert.equal(insert.params[2], "RENUNCIA");
   assert.equal(insert.params[5], USUARIO_ID);
+});
+
+test("despedir encola un correo formal con motivo, fecha y descripción", async () => {
+  const db = crearDb();
+  const resultado = await crearEmployee(db).despedir(
+    PERSONA_ID,
+    "RENUNCIA",
+    "2026-11-18",
+    "Renuncia voluntaria",
+  );
+
+  assert.equal(resultado.correoEncolado, true);
+  assert.equal(db.notificaciones.length, 1);
+  const correo = db.notificaciones[0];
+  assert.equal(correo.tipo, "DESPIDO");
+  assert.equal(correo.destinatario, "luis@ejemplo.test");
+  assert.equal(correo.referenciaId, DESPIDO_ID);
+  assert.match(correo.asunto, /Notificación de despido — Luis Gómez/);
+  assert.match(correo.cuerpo, /RENUNCIA/);
+  assert.match(correo.cuerpo, /2026-11-18/);
+  assert.match(correo.cuerpo, /Renuncia voluntaria/);
+  assert.ok(!correo.cuerpo.includes("ana@ejemplo.test"));
+});
+
+test("despedir sin email completa el despido sin encolar correo", async () => {
+  const db = crearDb({ persona: { ...PERSONA, email: null } });
+  const resultado = await crearEmployee(db).despedir(
+    PERSONA_ID,
+    "FIN_DE_CONTRATO",
+    "2026-11-18",
+  );
+
+  assert.equal(resultado.correoEncolado, false);
+  assert.equal(db.notificaciones.length, 0);
+  assert.equal(resultado.contrato.estado, "FINALIZADO");
+});
+
+test("un fallo al encolar no revierte el despido", async () => {
+  const db = crearDb({ fallarCorreo: true });
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const resultado = await crearEmployee(db).despedir(
+      PERSONA_ID,
+      "RENUNCIA",
+      "2026-11-18",
+    );
+    assert.equal(resultado.correoEncolado, false);
+    assert.equal(resultado.despido.id, DESPIDO_ID);
+    assert.ok(db.llamadas.some((llamada) => llamada.texto === "COMMIT"));
+  } finally {
+    console.error = original;
+  }
 });
 
 test("despedir sin usuario asociado no falla y reporta cero sesiones", async () => {

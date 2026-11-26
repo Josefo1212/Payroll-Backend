@@ -4,6 +4,7 @@ import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { textoService } from "../../services/TextoService.js";
 import { usuarioIdDeSesion } from "./_scope.js";
 import { aFechaISO, esFechaISOValida } from "./_fechas.js";
+import { notificacionService } from "../../services/NotificacionService.js";
 
 const ESTADOS = new Set(["ACTIVO", "INACTIVO", "TODOS"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -196,12 +197,39 @@ export class Employee {
         sesionesCerradas = sesiones.rowCount ?? 0;
       }
 
+      const nombre = [persona.primer_nombre, persona.primer_apellido]
+        .filter(Boolean)
+        .join(" ");
+      const asunto = `Notificación de despido — ${nombre}`.slice(0, 200);
+      const cuerpo = [
+        `Estimado/a ${nombre}:`,
+        "",
+        "Se le notifica que su relación laboral ha finalizado.",
+        `Motivo: ${motivo}`,
+        `Fecha de despido: ${fecha}`,
+        nota ? `Observaciones: ${nota}` : null,
+        "",
+        "Atentamente,",
+        "Departamento de Recursos Humanos",
+      ]
+        .filter((linea) => linea !== null)
+        .join("\n");
+
+      const correoEncolado = await notificacionService.encolar(cliente, {
+        tipo: "DESPIDO",
+        destinatario: persona.email,
+        asunto,
+        cuerpo,
+        referenciaId: insertados[0].id,
+      });
+
       return {
         despido: normalizarFechas(insertados[0], ["fecha_despido"]),
         contrato: normalizarFechas(contratoFinal[0], ["fecha_fin"]),
         usuarioDesactivado: Boolean(usuario),
         sesionesCerradas,
         tokensRevocados,
+        correoEncolado,
       };
     });
   }
