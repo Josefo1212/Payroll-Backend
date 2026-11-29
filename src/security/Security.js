@@ -279,9 +279,20 @@ class Security {
         method === "restablecer") &&
       !req?.session?.userID;
 
+    // El alta es pública: el visitante necesita saber si username, cédula o
+    // correo están libres antes de llenar el formulario.
+    const esVerificarDisponibilidadAnonima =
+      subsystem === "Security" &&
+      clase === "User" &&
+      method === "verificarDisponibilidad" &&
+      !req?.session?.userID;
+
     const esPermitidoConCambioClave =
       (subsystem === "Session" && clase === "Session" && method === "logout") ||
-      (subsystem === "Session" && clase === "Recovery");
+      (subsystem === "Session" && clase === "Recovery") ||
+      (subsystem === "Security" &&
+        clase === "User" &&
+        method === "verificarDisponibilidad");
 
     if (req?.session?.userID && req?.session?.debeCambiarClave && !esPermitidoConCambioClave && !(subsystem === "Security" && clase === "User" && method === "cambiarClave")) {
       console.warn(
@@ -297,6 +308,7 @@ class Security {
       esMetodoSesionAnonimo ||
       esGetOptionsAnonimo ||
       esRecuperacionAnonima ||
+      esVerificarDisponibilidadAnonima ||
       perfilesEfectivos.some((perfilId) =>
         this.getPermissionMethod(llaveMetodo(subsystem, clase, method, perfilId)),
       );
@@ -368,7 +380,13 @@ class Security {
       return { status: 200, body: resultado };
     } catch (error) {
       if (error instanceof ErrorNegocio) {
-        return { status: error.status, body: { error: error.message } };
+        return {
+          status: error.status,
+          body: {
+            error: error.message,
+            ...(error.detalles ? { detalles: error.detalles } : {}),
+          },
+        };
       }
       throw error;
     }

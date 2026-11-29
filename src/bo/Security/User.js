@@ -82,6 +82,45 @@ const validarOpcion = (valor, campo, permitidos) => {
 
 const validarEmail = (valor) => validarCorreo(valor, { opcional: true });
 
+// Estas dos validaciones las comparte el registro con la consulta temprana de
+// disponibilidad: si el formulario avisa "ocupado" pero el alta responde 400
+// por formato, el mensaje cambia entre un paso y otro.
+const validarCedula = (valor) => exigirTexto(valor, "cedula", 20);
+const validarUsername = (valor) => {
+  const nombre = exigirTexto(valor, "username", 60);
+  if (!USERNAME.test(nombre)) {
+    throw new ErrorNegocio(
+      "El username solo admite letras, números, punto, guion y guion bajo.",
+      400,
+    );
+  }
+  return nombre;
+};
+
+// Forma única para el 200 de disponibilidad y para el 409 de registrar: el
+// front consume `campos` sin adivinar qué consulta originó el conflicto.
+const detalleDisponibilidad = (campo, ocupado) => ({
+  disponible: !ocupado,
+  mensaje: ocupado ? `Ya existe un registro con ese ${campo}.` : null,
+});
+
+const respuestaDisponibilidad = (valores, ocupados) => {
+  const campos = {};
+  for (const campo of ["username", "cedula", "email"]) {
+    if (valores[campo] == null) {
+      continue;
+    }
+    campos[campo] = {
+      valor: valores[campo],
+      ...detalleDisponibilidad(campo, Boolean(ocupados[campo])),
+    };
+  }
+  const conflictos = Object.entries(campos)
+    .filter(([, detalle]) => !detalle.disponible)
+    .map(([campo]) => campo);
+  return { disponible: conflictos.length === 0, campos, conflictos };
+};
+
 export class User {
   #db;
   #req;
@@ -89,6 +128,42 @@ export class User {
   constructor(db, req) {
     this.#db = db;
     this.#req = req;
+  }
+
+  // Método del prototipo: Security.executeMethod lo invoca por reflexión y lo
+  // busca con hasOwnProperty sobre User.prototype.
+  async verificarDisponibilidad(datos = {}) {
+    const { username, cedula, email } = datos ?? {};
+    const valores = {};
+    if (username != null && String(username).trim() !== "") {
+      valores.username = validarUsername(username);
+    }
+    if (cedula != null && String(cedula).trim() !== "") {
+      valores.cedula = validarCedula(cedula);
+    }
+    if (email != null && String(email).trim() !== "") {
+      valores.email = validarEmail(email);
+    }
+    if (Object.keys(valores).length === 0) {
+      throw new ErrorNegocio(
+        "Indica username, cedula o email para verificar su disponibilidad.",
+        400,
+      );
+    }
+
+    const [persona, usuario] = await Promise.all([
+      this.#db.query(queries.existePersona, [
+        valores.cedula ?? null,
+        valores.email ?? null,
+      ]),
+      this.#db.query(queries.existeUsuario, [valores.username ?? null]),
+    ]);
+
+    return respuestaDisponibilidad(valores, {
+      cedula: persona.rows[0]?.cedula,
+      email: persona.rows[0]?.email,
+      username: usuario.rows[0]?.username,
+    });
   }
 
   async registrar(datos) {
@@ -112,7 +187,7 @@ export class User {
     } = datos ?? {};
 
     const persona = {
-      cedula: exigirTexto(cedula, "cedula", 20),
+      cedula: validarCedula(cedula),
       primer_nombre: exigirTexto(primer_nombre, "primer_nombre", 60),
       primer_apellido: exigirTexto(primer_apellido, "primer_apellido", 60),
       segundo_nombre: opcionalTexto(segundo_nombre, "segundo_nombre", 60),
@@ -125,13 +200,7 @@ export class User {
       direccion: opcionalTexto(direccion, "direccion", 250),
     };
 
-    const nombreUsuario = exigirTexto(username, "username", 60);
-    if (!USERNAME.test(nombreUsuario)) {
-      throw new ErrorNegocio(
-        "El username solo admite letras, números, punto, guion y guion bajo.",
-        400,
-      );
-    }
+    const nombreUsuario = validarUsername(username);
 
     passwordService.validar(password);
 
@@ -185,22 +254,31 @@ export class User {
 
     try {
       return await this.#db.transaction(async (cliente) => {
-        const duplicados = await cliente.query(queries.existePersona, [
-          persona.cedula,
-          persona.email,
-        ]);
-        if (duplicados.rows[0].cedula || duplicados.rows[0].email) {
-          throw new ErrorNegocio(
-            "Ya existe una persona con esa cédula o email.",
-            409,
-          );
-        }
-
-        const usuarioDuplicado = await cliente.query(queries.existeUsuario, [
-          nombreUsuario,
-        ]);
-        if (usuarioDuplicado.rows[0].username) {
-          throw new ErrorNegocio("Ya existe un usuario con ese username.", 409);
+        const [{ rows: duplicados }, { rows: usuariosDuplicados }] =
+          await Promise.all([
+            cliente.query(queries.existePersona, [persona.cedula, persona.email]),
+            cliente.query(queries.existeUsuario, [nombreUsuario]),
+          ]);
+        const detalles = respuestaDisponibilidad(
+          {
+            username: nombreUsuario,
+            cedula: persona.cedula,
+            email: persona.email,
+          },
+          {
+            username: usuariosDuplicados[0]?.username,
+            cedula: duplicados[0]?.cedula,
+            email: duplicados[0]?.email,
+          },
+        );
+        if (!detalles.disponible) {
+          const { conflictos } = detalles;
+          const mensaje = conflictos.every((campo) => campo === "username")
+            ? "Ya existe un usuario con ese username."
+            : conflictos.every((campo) => campo !== "username")
+              ? "Ya existe una persona con esa cédula o email."
+              : "Ya existe una persona o usuario con esos datos.";
+          throw new ErrorNegocio(mensaje, 409, detalles);
         }
 
         const perfilesActivos = await cliente.query(
