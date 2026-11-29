@@ -1,5 +1,5 @@
 // ==========================================
-// SISTEMA DE NÓMINA — MODELO DE DATOS v14 (36 tablas)
+// SISTEMA DE NÓMINA — MODELO DE DATOS v15 (36 tablas)
 // Regla: tablas transaccionales -> UUID; tablas maestras -> serial (int)
 // v8: se agrega refresh_token (sesiones JWT con rotación)
 // v10: se agrega la pre-nómina (pre_nomina, pre_nomina_recibo,
@@ -10,6 +10,8 @@
 //      intento_recuperacion y notificacion_correo (migración 020)
 // v14: la cola de correos acepta recibos pagados y despidos, con adjunto
 //      y deduplicación por referencia (migración 022)
+// v15: trazabilidad de la cola (referencia_tipo, periodo_id, persona_id,
+//      proximo_intento, creado_por) para el centro de correos (migración 023)
 //
 // Seguridad:
 //   persona > usuario > usuario_perfil < Perfil
@@ -293,16 +295,23 @@ Table notificacion_correo {
   ultimo_error text
   creado_en timestamptz [not null, default: `now()`]
   enviado_en timestamptz
+  referencia_tipo varchar(30)
   referencia_id uuid
+  periodo_id uuid
+  persona_id uuid
+  proximo_intento timestamptz
+  creado_por uuid
   adjunto_nombre varchar(120)
   adjunto bytea
 
   indexes {
     (estado, creado_en) [name: 'idx_notificacion_correo_estado']
+    (periodo_id, estado, creado_en) [name: 'idx_notificacion_correo_periodo']
+    (persona_id, creado_en) [name: 'idx_notificacion_correo_persona']
     (tipo, referencia_id, destinatario) [name: 'idx_notificacion_correo_referencia', note: 'Único parcial donde referencia_id no es nulo']
   }
 
-  Note: 'Outbox: la escriben los BO en la misma transacción y la envía scripts/envio-correos.mjs.'
+  Note: 'Outbox: la escriben los BO en la misma transacción y la envía el worker iniciado en src/index.js. referencia_tipo distingue RECIBO/DESPIDO/RECUPERACION cuando el tipo es genérico.'
 }
 
 // ------------------------------------------
