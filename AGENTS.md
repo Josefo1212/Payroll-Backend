@@ -683,6 +683,12 @@ o datos desechables), y ninguna prueba depende de otra.
   `FRONTEND_URLS` y el chequeo de origen usa `FRONTEND_URL`, configurar una
   sola deja el front bloqueado por un lado y abierto por el otro. La fuente
   única es `src/config/http.js`.
+- **Vite cae al siguiente puerto libre si 5173 está ocupado.** Con dos fronts
+  levantados, el segundo queda en `http://localhost:5174`; si el backend solo
+  permite 5173, el preflight responde sin `Access-Control-Allow-Origin` y el
+  navegador bloquea `/api/login` y `/api/execute` antes de llegar al servidor.
+  La lista de `FRONTEND_URL`/`FRONTEND_URLS` debe incluir el puerto real (y
+  cambiar `.env` exige reiniciar el backend, nodemon no vigila ese archivo).
 - **Un origen ajeno no debe hacer que CORS lance una excepción.** Con
   `callback(new Error(...))` el error cae en el handler genérico y responde
   `500`; lo correcto es no emitir cabeceras CORS y dejar que
@@ -802,11 +808,43 @@ o datos desechables), y ninguna prueba depende de otra.
   sembró permisos de `Recovery` con esos dos nombres inexistentes y RRHH se
   quedó fuera; la 021 lo corrigió. Antes de sembrar `permiso_metodo` por
   nombre, hay que consultar `perfil` o reutilizar los nombres del seed vivo.
+- **`perfil` expone `nombre_perfil`, no `nombre`.** La 023 escrita con
+  `pf.nombre` falló con `42703` al aplicarla en Neon. El seed y los BO usan
+  `nombre_perfil`; cualquier migración nueva debe filtrar por esa columna.
+- **Un parámetro `varchar` no se compara con un enum sin cast.** `listarCorreos`
+  hacía `n.tipo = $1` con `$1::varchar` y PostgreSQL respondía `42883`
+  ("operator does not exist: tipo_notificacion = character varying"). Comparar
+  `n.tipo::varchar = $1` (y `n.estado::varchar = $2`) resuelve el filtro sin
+  acoplar la consulta al nombre del tipo. Las pruebas con base falsa no lo ven:
+  lo detectó el E2E real.
+- **La disponibilidad temprana es pública y revela ocupación.** `Security/User/
+  verificarDisponibilidad` entra en la lista blanca anónima de
+  `executeMethod`, igual que `Session/Recovery`. Permite completar el registro
+  antes del envío, pero expone qué username/cédula/email ya existen: es un
+  riesgo residual aceptado y documentado; no se debe reutilizar para otras
+  consultas de personas.
 
 ## Decisiones de diseño
 
 Registro de decisiones con su motivo. Las viejas no se editan: si una cambia,
 se agrega una nueva que la reemplaza.
+
+### 2026-11-29
+
+- **La outbox guarda la referencia; el PDF se genera al enviar.** Encolar el
+  PDF inline hacía que un `Period.pagar` fallara si `pdfkit` tenía un problema,
+  dejando la nómina pagada sin correo. Ahora `referencia_tipo`/`referencia_id`
+  viajan con el mensaje y `CorreoWorker` llama a `ReciboPdfService` justo antes
+  de entregar; si falla, envía sin adjunto y anota `ultimo_error`.
+- **El proveedor por defecto es `desactivado`.** Marcar `ENVIADO` con un
+  proveedor `falso` era una mentira operativa: la cola quedaba vacía sin que
+  nadie recibiera nada. `consola` y `ethereal` funcionan solo en desarrollo;
+  en producción exigen SMTP/HTTP reales.
+- **`verificarDisponibilidad` y el 409 de `registrar` comparten un contrato.**
+  Ambos devuelven `{ disponible, campos, conflictos }`, con un detalle por
+  campo. El front no interpreta mensajes de texto para resaltar el input; el
+  error 409 incorpora el mismo objeto en `detalles` mediante un tercer
+  argumento opcional de `ErrorNegocio`.
 
 ### 2026-11-22
 
