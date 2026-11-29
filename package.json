@@ -8,7 +8,9 @@
     "dev": "nodemon src/index.js",
     "test": "node --import ./test/setup.js --test \"test/**/*.test.js\"",
     "hash-password": "node scripts/hash-password.js",
-    "correos": "node scripts/envio-correos.mjs"
+    "correos": "node scripts/envio-correos.mjs",
+    "correos:e2e": "node scripts/manual/correos_e2e.mjs",
+    "registro:e2e": "node scripts/manual/registro_disponibilidad_e2e.mjs"
   },
   "keywords": [],
   "author": "",
