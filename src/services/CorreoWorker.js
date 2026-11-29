@@ -36,12 +36,14 @@ export const SQL_RECUPERAR = `
      AND creado_en < now() - interval '5 minutes'
 `;
 
+// `estado` es un enum: sin el cast PostgreSQL deduce `text` para $2 y falla
+// con 42P08 al compararlo con el valor del CASE.
 export const SQL_MARCAR = `
   UPDATE notificacion_correo
-     SET estado = $2,
+     SET estado = $2::estado_notificacion,
          proveedor = $3,
          ultimo_error = $4,
-         enviado_en = CASE WHEN $2 = 'ENVIADO' THEN now() ELSE NULL END,
+         enviado_en = CASE WHEN $2::estado_notificacion = 'ENVIADO' THEN now() ELSE NULL END,
          proximo_intento = $5
    WHERE id = $1
 `;

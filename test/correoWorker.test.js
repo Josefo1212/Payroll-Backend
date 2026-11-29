@@ -90,6 +90,11 @@ test("el reclamo limita el lote y bloquea filas con SKIP LOCKED", () => {
   assert.match(SQL_RECUPERAR, /interval '5 minutes'/);
 });
 
+test("SQL_MARCAR castea el enum de estado para PostgreSQL", () => {
+  assert.match(SQL_MARCAR, /estado = \$2::estado_notificacion/);
+  assert.match(SQL_MARCAR, /\$2::estado_notificacion = 'ENVIADO'/);
+});
+
 test("el worker recupera ENVIANDO atascados y pasa los filtros al reclamo", async () => {
   mensajes = [];
   const db = crearDb();
