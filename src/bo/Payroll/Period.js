@@ -3,7 +3,7 @@ import { queries } from "./loader.js";
 import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { PayrollWriter } from "./PayrollWriter.js";
 import { textoService } from "../../services/TextoService.js";
-import { reciboPdfService } from "../../services/ReciboPdfService.js";
+import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
 import { notificacionService, esCorreoValido } from "../../services/NotificacionService.js";
 import { aFechaISO } from "./_fechas.js";
 
@@ -191,7 +191,6 @@ export class Period {
     )
       .trim()
       .slice(0, 170);
-    const asunto = `Recibo de pago — ${etiquetaPeriodo}`.slice(0, 200);
 
     return this.#db.transaction(async (cliente) => {
       const { rows: pagados } = await cliente.query(queries.pagarRecibosPeriodo, [
@@ -225,38 +224,27 @@ export class Period {
         const nombre = [recibo.primer_nombre, recibo.primer_apellido]
           .filter(Boolean)
           .join(" ");
-        const cuerpo = [
-          `Estimado/a ${nombre}:`,
-          "",
-          `Adjunto el recibo de pago correspondiente al período ${etiquetaPeriodo}.`,
-          `Fecha de pago: ${aFechaISO(fechaPago)}`,
-          `Neto a pagar: ${monto(recibo.monto_total)}`,
-          `Método de pago: ${METODOS_PAGO_TEXTO[metodoPago] ?? metodoPago}`,
-          "",
-          "Atentamente,",
-          "Sistema de Nómina",
-        ].join("\n");
+        // La plantilla escapa el nombre y el período: vienen de la BD y pueden
+        // contener HTML. El PDF se genera al enviar, no aquí (ver CorreoWorker).
+        const mensaje = plantillaCorreoService.construir("RECIBO_PAGO", {
+          nombre,
+          periodo: etiquetaPeriodo,
+          fechaPago: aFechaISO(fechaPago),
+          monto: monto(recibo.monto_total),
+          metodoPago: METODOS_PAGO_TEXTO[metodoPago] ?? metodoPago,
+        });
 
-        const encolado = await notificacionService.encolar(
-          cliente,
-          {
-            tipo: "RECIBO_PAGO",
-            destinatario: recibo.email,
-            asunto,
-            cuerpo,
-            referenciaId: recibo.id,
-          },
-          async () => {
-            const { rows: detalle } = await cliente.query(
-              queries.findDetallePorRecibo,
-              [recibo.id],
-            );
-            return {
-              adjuntoNombre: reciboPdfService.nombreArchivo(recibo),
-              adjunto: await reciboPdfService.generar(recibo, detalle),
-            };
-          },
-        );
+        const encolado = await notificacionService.encolar(cliente, {
+          tipo: "RECIBO_PAGO",
+          destinatario: recibo.email,
+          asunto: mensaje.asunto,
+          cuerpo: mensaje.texto,
+          referenciaTipo: "RECIBO",
+          referenciaId: recibo.id,
+          periodoId: periodo.id,
+          personaId: recibo.persona_id,
+          creadoPor: usuarioId,
+        });
         if (encolado) {
           encolados += 1;
         } else {

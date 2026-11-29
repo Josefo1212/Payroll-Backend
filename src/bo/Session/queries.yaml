@@ -140,7 +140,9 @@ insertarNotificacion: |
 
 insertarNotificacionReferencia: |
   INSERT INTO notificacion_correo
-    (tipo, destinatario, asunto, cuerpo, referencia_id, adjunto_nombre, adjunto)
-  VALUES ($1, $2, $3, $4, $5::uuid, $6, $7::bytea)
+    (tipo, destinatario, asunto, cuerpo, referencia_id, adjunto_nombre,
+     adjunto, referencia_tipo, periodo_id, persona_id, creado_por)
+  VALUES ($1, $2, $3, $4, $5::uuid, $6, $7::bytea,
+          $8, $9::uuid, $10::uuid, $11::uuid)
   ON CONFLICT DO NOTHING
   RETURNING id

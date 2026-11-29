@@ -202,7 +202,9 @@ class CorreoWorker {
       for (const correo of lote) {
         const { adjuntos, nota } = await this.#prepararAdjuntos(correo);
         let estado = "PENDIENTE";
-        let ultimoError = null;
+        // Si el PDF falla, se envía sin adjunto y se deja constancia aunque
+        // el correo se entregue: el usuario debe saber que no hay recibo.
+        let ultimoError = nota ? nota.trim() : null;
         let proximoIntento = null;
 
         try {
@@ -219,7 +221,7 @@ class CorreoWorker {
           const intentos = Number(correo.intentos);
           estado =
             intentos >= this.#servicio.config.maxIntentos ? "FALLIDO" : "PENDIENTE";
-          ultimoError = `${sanearError(error)}.${nota}`.slice(0, 500);
+          ultimoError = `${sanearError(error)}.${nota}`.trim().slice(0, 500);
           if (estado === "PENDIENTE") {
             proximoIntento = new Date(Date.now() + retardo(intentos));
           }

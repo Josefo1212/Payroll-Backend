@@ -8,6 +8,7 @@ import {
   notificacionService,
   validarCorreo,
 } from "../../services/NotificacionService.js";
+import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
 
 const ESTADOS = new Set(["ACTIVO", "INACTIVO", "TODOS"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -209,27 +210,23 @@ export class Employee {
       } catch {
         console.warn("Correo de la persona no válido; no se encola el aviso.");
       }
-      const asunto = `Notificación de despido — ${nombre}`.slice(0, 200);
-      const cuerpo = [
-        `Estimado/a ${nombre}:`,
-        "",
-        "Se le notifica que su relación laboral ha finalizado.",
-        `Motivo: ${motivo}`,
-        `Fecha de despido: ${fecha}`,
-        nota ? `Observaciones: ${nota}` : null,
-        "",
-        "Atentamente,",
-        "Departamento de Recursos Humanos",
-      ]
-        .filter((linea) => linea !== null)
-        .join("\n");
+      const mensaje = plantillaCorreoService.construir("DESPIDO", {
+        nombre,
+        motivo,
+        fecha,
+        nota,
+        contacto: process.env.EMPRESA_CONTACTO_RRHH || "Departamento de Recursos Humanos",
+      });
 
       const correoEncolado = await notificacionService.encolar(cliente, {
         tipo: "DESPIDO",
         destinatario,
-        asunto,
-        cuerpo,
+        asunto: mensaje.asunto,
+        cuerpo: mensaje.texto,
+        referenciaTipo: "DESPIDO",
         referenciaId: insertados[0].id,
+        personaId: id,
+        creadoPor: registradoPor,
       });
 
       return {

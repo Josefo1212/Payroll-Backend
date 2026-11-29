@@ -101,8 +101,10 @@ function crearDb({ fallarPara = null, fallarInsercion = false } = {}) {
         return { rows: DETALLE };
       }
       if (texto === sessionQueries.insertarNotificacionReferencia) {
-        const [tipo, destinatario, asunto, cuerpo, referenciaId, adjuntoNombre, adjunto] =
-          params;
+        const [
+          tipo, destinatario, asunto, cuerpo, referenciaId, adjuntoNombre,
+          adjunto, referenciaTipo, periodoId, personaId, creadoPor,
+        ] = params;
         if (fallarInsercion || destinatario === fallarPara) {
           throw new Error("outbox no disponible");
         }
@@ -123,6 +125,10 @@ function crearDb({ fallarPara = null, fallarInsercion = false } = {}) {
           referenciaId,
           adjuntoNombre,
           adjunto,
+          referenciaTipo,
+          periodoId,
+          personaId,
+          creadoPor,
         };
         notificaciones.push(notificacion);
         return { rows: [{ id: `not-${notificaciones.length}` }] };
@@ -146,7 +152,7 @@ function crearDb({ fallarPara = null, fallarInsercion = false } = {}) {
 const crearPeriodo = (db) =>
   new Period(db, crearReq({ userID: USUARIO_ID }));
 
-test("pagar encola un correo con PDF por recibo y omite los que no tienen email", async () => {
+test("pagar encola un correo con referencias y omite los que no tienen email", async () => {
   const db = crearDb();
   const resultado = await crearPeriodo(db).pagar(
     PERIODO_ID,
@@ -173,9 +179,13 @@ test("pagar encola un correo con PDF por recibo y omite los que no tienen email"
   assert.match(primero.cuerpo, /2026-12-01/);
   assert.match(primero.cuerpo, /1,465\.11|1465\.11/);
   assert.match(primero.cuerpo, /Transferencia/);
-  assert.match(primero.adjuntoNombre, /^recibo-V-12345678-.*\.pdf$/);
-  assert.ok(Buffer.isBuffer(primero.adjunto));
-  assert.equal(primero.adjunto.subarray(0, 4).toString("latin1"), "%PDF");
+  // El PDF se genera al enviar: la outbox guarda solo la referencia al recibo.
+  assert.equal(primero.adjuntoNombre, null);
+  assert.equal(primero.adjunto, null);
+  assert.equal(primero.referenciaTipo, "RECIBO");
+  assert.equal(primero.periodoId, PERIODO_ID);
+  assert.equal(primero.personaId, RECIBOS[0].persona_id);
+  assert.equal(primero.creadoPor, USUARIO_ID);
   assert.match(db.notificaciones[1].cuerpo, /Transferencia/);
   assert.ok(db.llamadas.some((llamada) => llamada.texto === "COMMIT"));
 });

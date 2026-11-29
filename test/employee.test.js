@@ -134,6 +134,9 @@ function crearDb({
         asunto: params[2],
         cuerpo: params[3],
         referenciaId: params[4],
+        referenciaTipo: params[7],
+        personaId: params[9],
+        creadoPor: params[10],
       };
       notificaciones.push(notificacion);
       ejecutadas.push("encolarCorreo");

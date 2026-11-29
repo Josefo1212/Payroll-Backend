@@ -63,6 +63,10 @@ class NotificacionService {
         datos.referenciaId ?? null,
         preparado?.adjuntoNombre ?? null,
         preparado?.adjunto ?? null,
+        datos.referenciaTipo ?? null,
+        datos.periodoId ?? null,
+        datos.personaId ?? null,
+        datos.creadoPor ?? null,
       ]);
       await cliente.query(`RELEASE SAVEPOINT ${SAVEPOINT}`);
       return Boolean(rows?.[0]?.id ?? rows?.length);
