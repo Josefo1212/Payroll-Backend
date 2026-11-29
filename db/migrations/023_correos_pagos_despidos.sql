@@ -70,7 +70,7 @@ SELECT pf.id, m.id
   CROSS JOIN metodo m
   JOIN clase c ON c.id = m.clase_id
   JOIN subsistema s ON s.id = c.subsistema_id
- WHERE pf.nombre IN ('Superusuario', 'Administrador', 'RRHH')
+ WHERE pf.nombre_perfil IN ('Superusuario', 'Administrador', 'RRHH')
    AND s.nombre = 'Payroll' AND c.nombre = 'Correo'
 ON CONFLICT DO NOTHING;
 
@@ -88,7 +88,7 @@ SELECT pf.id, m.id
   CROSS JOIN metodo m
   JOIN clase c ON c.id = m.clase_id
   JOIN subsistema s ON s.id = c.subsistema_id
- WHERE pf.nombre IN ('Superusuario', 'Administrador', 'RRHH')
+ WHERE pf.nombre_perfil IN ('Superusuario', 'Administrador', 'RRHH')
    AND s.nombre = 'Security' AND c.nombre = 'User'
    AND m.nombre = 'verificarDisponibilidad'
 ON CONFLICT DO NOTHING;
@@ -104,7 +104,7 @@ SELECT pf.id, o.id
   FROM perfil pf
   CROSS JOIN opcion o
   JOIN subsistema s ON s.id = o.subsistema_id
- WHERE pf.nombre IN ('Superusuario', 'Administrador', 'RRHH')
+ WHERE pf.nombre_perfil IN ('Superusuario', 'Administrador', 'RRHH')
    AND s.nombre = 'Payroll' AND o.nombre = 'Correos'
 ON CONFLICT DO NOTHING;
 
