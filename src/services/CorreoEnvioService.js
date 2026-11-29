@@ -1,7 +1,18 @@
 import { cuerpoHtml } from "./NotificacionService.js";
 
-export const REINTENTOS_MAX = 5;
-export const INTERVALO_BUCLE_MS = 60_000;
+// Los parámetros del worker se leen del entorno para que el arranque respete
+// .env sin reedear el código. El proveedor `falso` (marcaba ENVIADO sin
+// entregar) se eliminó: un correo marcado como enviado debe haberse entregado.
+export const REINTENTOS_MAX = Number(process.env.CORREO_MAX_INTENTOS || 5);
+export const INTERVALO_BUCLE_MS = Number(process.env.CORREO_INTERVALO_MS || 10_000);
+
+export const PROVEEDORES = new Set([
+  "smtp",
+  "http",
+  "consola",
+  "desactivado",
+  "ethereal",
+]);
 
 export const leerOpciones = (argumentos = []) => {
   const tiene = (nombre) => argumentos.includes(nombre);
@@ -16,8 +27,8 @@ export const leerOpciones = (argumentos = []) => {
 
   return {
     simular: tiene("--simular"),
-    proveedor: valor("--proveedor", "falso"),
-    limite: Number(valor("--limite", "20")),
+    proveedor: valor("--proveedor", "desactivado"),
+    limite: Number(valor("--limite", "10")),
     bucle: tiene("--bucle"),
   };
 };
@@ -26,16 +37,19 @@ export const validarOpciones = ({ limite, proveedor }) => {
   if (!Number.isInteger(limite) || limite < 1 || limite > 100) {
     throw new Error("--limite debe ser un entero entre 1 y 100.");
   }
-  if (!["falso", "http", "smtp"].includes(proveedor)) {
-    throw new Error("--proveedor debe ser falso, http o smtp.");
+  if (!PROVEEDORES.has(proveedor)) {
+    throw new Error(
+      `--proveedor debe ser uno de: ${[...PROVEEDORES].join(", ")}.`,
+    );
   }
 };
 
 export const debeReintentar = (estado, intentos) =>
   estado === "FALLIDO" && Number(intentos) < REINTENTOS_MAX;
 
+// Backoff exponencial: 30 s × 2^(intentos-1). El primer fallo espera 30 s.
 export const retardo = (intentos) =>
-  Math.min(500 * 2 ** Number(intentos), 30_000);
+  30_000 * 2 ** Math.max(0, Number(intentos) - 1);
 
 export const configuracionSmtp = (entorno = process.env) => {
   const host = entorno.SMTP_HOST;
@@ -46,7 +60,7 @@ export const configuracionSmtp = (entorno = process.env) => {
 
   if (!host || !remitente || !Number.isInteger(puerto) || puerto < 1 || puerto > 65535) {
     throw new Error(
-      "SMTP_HOST, SMTP_PORT y CORREO_REMITENTE son obligatorios con --proveedor smtp.",
+      "SMTP_HOST, SMTP_PORT y CORREO_REMITENTE son obligatorios con el proveedor smtp.",
     );
   }
 
@@ -54,7 +68,10 @@ export const configuracionSmtp = (entorno = process.env) => {
     transport: {
       host,
       port: puerto,
-      secure: puerto === 465,
+      secure: entorno.SMTP_SECURE === "true" || puerto === 465,
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 15_000,
       ...(usuario && clave ? { auth: { user: usuario, pass: clave } } : {}),
     },
     remitente,
@@ -63,12 +80,14 @@ export const configuracionSmtp = (entorno = process.env) => {
 
 const nombreAdjunto = (correo) => correo.adjunto_nombre || "adjunto.pdf";
 
-export const mensajeHttp = (correo, remitente) => ({
-  from: remitente,
+export const mensajeHttp = (correo, remitente, nombreRemitente) => ({
+  from: nombreRemitente
+    ? { name: nombreRemitente, address: remitente }
+    : remitente,
   to: correo.destinatario,
   subject: correo.asunto,
-  text: correo.cuerpo,
-  html: cuerpoHtml(correo.cuerpo, correo.asunto),
+  text: correo.texto ?? correo.cuerpo,
+  html: correo.html ?? cuerpoHtml(correo.texto ?? correo.cuerpo, correo.asunto),
   ...(correo.adjunto
     ? {
         attachments: [
@@ -82,12 +101,14 @@ export const mensajeHttp = (correo, remitente) => ({
     : {}),
 });
 
-export const mensajeSmtp = (correo, remitente) => ({
-  from: remitente,
+export const mensajeSmtp = (correo, remitente, nombreRemitente) => ({
+  from: nombreRemitente
+    ? { name: nombreRemitente, address: remitente }
+    : remitente,
   to: correo.destinatario,
   subject: correo.asunto,
-  text: correo.cuerpo,
-  html: cuerpoHtml(correo.cuerpo, correo.asunto),
+  text: correo.texto ?? correo.cuerpo,
+  html: correo.html ?? cuerpoHtml(correo.texto ?? correo.cuerpo, correo.asunto),
   ...(correo.adjunto
     ? {
         attachments: [

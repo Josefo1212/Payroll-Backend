@@ -25,8 +25,8 @@ test("leerOpciones reconoce proveedor, límite y bucle", () => {
     leerOpciones(["--proveedor", "smtp", "--limite", "5", "--bucle"]),
     { simular: false, proveedor: "smtp", limite: 5, bucle: true },
   );
-  assert.equal(leerOpciones([]).proveedor, "falso");
-  assert.equal(INTERVALO_BUCLE_MS, 60_000);
+  assert.equal(leerOpciones([]).proveedor, "desactivado");
+  assert.equal(INTERVALO_BUCLE_MS, 10_000);
 });
 
 test("validarOpciones rechaza proveedores y límites fuera de rango", () => {
@@ -89,12 +89,12 @@ test("configuracionSmtp lee host, puerto, credenciales y remitente", () => {
   );
 });
 
-test("los reintentos tienen tope y backoff creciente", () => {
+test("los reintentos tienen tope y backoff de 30 s × 2^(intentos-1)", () => {
   assert.equal(REINTENTOS_MAX, 5);
   assert.equal(debeReintentar("FALLIDO", 4), true);
   assert.equal(debeReintentar("FALLIDO", 5), false);
   assert.equal(debeReintentar("PENDIENTE", 0), false);
-  assert.equal(retardo(0), 500);
-  assert.equal(retardo(2), 2000);
-  assert.equal(retardo(20), 30_000);
+  assert.equal(retardo(1), 30_000);
+  assert.equal(retardo(2), 60_000);
+  assert.equal(retardo(4), 240_000);
 });
