@@ -20,6 +20,7 @@ export const SQL_RECLAMAR = `
         AND ($2::uuid IS NULL OR c.periodo_id = $2)
         AND ($3::uuid[] IS NULL OR c.id = ANY($3::uuid[]))
       ORDER BY c.creado_en
+      LIMIT $1
       FOR UPDATE SKIP LOCKED
    )
   RETURNING n.*

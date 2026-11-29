@@ -166,7 +166,15 @@ export class Period {
     });
   }
 
-  async pagar(periodoId, fechaPago, metodoPago, referenciaPago = null, cuentaBancariaId = null) {
+  async pagar(
+    periodoId,
+    fechaPago,
+    metodoPago,
+    referenciaPago = null,
+    cuentaBancariaId = null,
+    opciones = {},
+  ) {
+    const enviarCorreos = opciones?.enviarCorreos !== false;
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
       throw new ErrorNegocio("Debes iniciar sesión.", 401);
@@ -214,10 +222,19 @@ export class Period {
       );
       let encolados = 0;
       let omitidos = 0;
+      const sinCorreo = [];
 
       for (const recibo of recibos) {
         if (!esCorreoValido(recibo.email)) {
           omitidos += 1;
+          sinCorreo.push({
+            personaId: recibo.persona_id,
+            nombre: [recibo.primer_nombre, recibo.primer_apellido].filter(Boolean).join(" "),
+            cedula: recibo.cedula,
+          });
+          continue;
+        }
+        if (!enviarCorreos) {
           continue;
         }
 
@@ -257,6 +274,7 @@ export class Period {
         recibosPagados: pagados.length,
         encolados,
         omitidos,
+        sinCorreo,
       };
     });
   }

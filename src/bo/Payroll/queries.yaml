@@ -1085,3 +1085,31 @@ findDespidoParaCorreo: |
     FROM despido d
     JOIN persona p ON p.id = d.persona_id
    WHERE d.id = $1
+
+# Una sola consulta para saber el estado de los recibos/despidos visibles en
+# una página. `tipo` es referencia_tipo ('RECIBO' o 'DESPIDO').
+correosPorReferencia: |
+  SELECT id, tipo, referencia_tipo, referencia_id, estado, destinatario,
+         asunto, intentos, ultimo_error, enviado_en
+    FROM notificacion_correo
+   WHERE referencia_tipo = $1
+     AND referencia_id = ANY($2::uuid[])
+   ORDER BY creado_en DESC
+
+reintentarCorreosPorIds: |
+  UPDATE notificacion_correo
+     SET estado = 'PENDIENTE',
+         intentos = 0,
+         ultimo_error = NULL,
+         proximo_intento = NULL,
+         proveedor = NULL
+   WHERE id = ANY($1::uuid[])
+     AND estado = 'FALLIDO'
+  RETURNING id
+
+findCorreoPorIdDetalle: |
+  SELECT id, tipo, destinatario, asunto, cuerpo, estado, intentos,
+         ultimo_error, proveedor, referencia_tipo, referencia_id,
+         periodo_id, persona_id, creado_en, enviado_en
+    FROM notificacion_correo
+   WHERE id = $1

@@ -84,6 +84,12 @@ const crearDb = ({ correos = [CORREO], recibo = true } = {}) => {
   return db;
 };
 
+test("el reclamo limita el lote y bloquea filas con SKIP LOCKED", () => {
+  assert.match(SQL_RECLAMAR, /LIMIT \$1/);
+  assert.match(SQL_RECLAMAR, /FOR UPDATE SKIP LOCKED/);
+  assert.match(SQL_RECUPERAR, /interval '5 minutes'/);
+});
+
 test("el worker recupera ENVIANDO atascados y pasa los filtros al reclamo", async () => {
   mensajes = [];
   const db = crearDb();

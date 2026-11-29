@@ -44,7 +44,7 @@ export const cuerpoHtml = (cuerpo, asunto = "") => {
 };
 
 class NotificacionService {
-  encolar = async (cliente, datos, preparar = null) => {
+  encolar = async (cliente, datos, preparar = null, opciones = {}) => {
     const destinatario = normalizarCorreo(datos.destinatario);
     if (!esCorreoValido(destinatario)) {
       return false;
@@ -69,6 +69,12 @@ class NotificacionService {
         datos.creadoPor ?? null,
       ]);
       await cliente.query(`RELEASE SAVEPOINT ${SAVEPOINT}`);
+      // `devolverId` lo usan los BO que necesitan la referencia de la fila
+      // (por ejemplo el resultado del despido). El resto sigue recibiendo
+      // un booleano, que es lo que comprueban las pruebas existentes.
+      if (opciones.devolverId) {
+        return rows?.[0]?.id ?? true;
+      }
       return Boolean(rows?.[0]?.id ?? rows?.length);
     } catch (error) {
       if (savepointCreado) {

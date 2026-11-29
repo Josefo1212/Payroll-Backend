@@ -32,6 +32,58 @@ const crearDb = ({ correoEstado = "FALLIDO", emailDuplicado = false } = {}) => (
     if (texto === queries.findCorreoPorId) {
       return { rows: [{ id: CORREO, estado: correoEstado }] };
     }
+    if (texto === queries.findCorreoPorIdDetalle) {
+      return { rows: [{ id: CORREO, destinatario: "ana@ejemplo.test" }] };
+    }
+    if (texto === queries.correosPorReferencia) {
+      return {
+        rows: [
+          {
+            id: CORREO,
+            referencia_id: params[1][0],
+            estado: correoEstado,
+            destinatario: "ana@ejemplo.test",
+            asunto: "Notificación de despido — Luis Gómez",
+            enviado_en: null,
+            ultimo_error: null,
+          },
+        ],
+      };
+    }
+    if (texto === queries.reintentarCorreosPorIds) {
+      return { rows: params[0].map((id) => ({ id })) };
+    }
+    if (texto === queries.findRecibosParaCorreoPorPeriodo) {
+      return {
+        rows: [
+          {
+            id: "55555555-5555-4555-8555-555555555555",
+            persona_id: PERSONA,
+            cedula: "V-1",
+            primer_nombre: "Ana",
+            primer_apellido: "Díaz",
+            email: "ana@ejemplo.test",
+            monto_total: "100.00",
+            estado: "PAGADO",
+            fecha_pago: "2026-11-30",
+            metodo_pago: "TRANSFERENCIA",
+            descripcion: "Quincena de noviembre",
+          },
+          {
+            id: "66666666-6666-4666-8666-666666666666",
+            persona_id: "88888888-8888-4888-8888-888888888888",
+            cedula: "V-2",
+            primer_nombre: "Luis",
+            primer_apellido: "Gómez",
+            email: null,
+            monto_total: "200.00",
+            estado: "PAGADO",
+            fecha_pago: "2026-11-30",
+            metodo_pago: "EFECTIVO",
+          },
+        ],
+      };
+    }
     if (texto === queries.reenviarCorreo) {
       return { rows: [{ id: CORREO, estado: "PENDIENTE" }] };
     }
@@ -151,7 +203,7 @@ test("actualizarEmail valida el correo y traduce el duplicado", async () => {
   );
 });
 
-test("enviarCorreoDespido encola con referencia de reenvío", async () => {
+test("enviarCorreoDespido usa el despido como referencia y no duplica el aviso", async () => {
   const db = crearDb();
   const resultado = await crearBo(db).enviarCorreoDespido(ID, "Entregar credenciales");
   assert.equal(resultado.destinatario, "luis@ejemplo.test");
@@ -159,7 +211,64 @@ test("enviarCorreoDespido encola con referencia de reenvío", async () => {
   const insercion = db.llamadas.find((llamada) =>
     llamada.texto.includes("INSERT INTO notificacion_correo"),
   );
-  assert.equal(insercion.params[7], "DESPIDO_REENVIO");
+  assert.equal(insercion.params[7], "DESPIDO");
+  assert.equal(insercion.params[4], ID);
   assert.equal(insercion.params[9], PERSONA);
   assert.equal(insercion.params[10], ID);
+  assert.equal(resultado.id, ID);
+});
+
+test("el resumen del centro incluye proveedor y contadores", async () => {
+  const resumen = await crearBo(crearDb()).resumen();
+  assert.equal("proveedor" in resumen, true);
+  assert.equal("configurado" in resumen, true);
+  assert.equal(resumen.pendientes, 3);
+  assert.equal(resumen.enviando, 0);
+});
+
+test("la vista previa de pago cuenta quién tiene correo sin encolar", async () => {
+  const db = crearDb();
+  const vista = await crearBo(db).vistaPreviaPagoPeriodo(PERIODO);
+  assert.equal(vista.total, 2);
+  assert.equal(vista.conCorreo, 1);
+  assert.equal(vista.sinCorreo, 1);
+  assert.equal(db.llamadas.some((llamada) => llamada.texto.includes("INSERT INTO")), false);
+});
+
+test("resumenPeriodo devuelve quién no tiene correo con su recibo", async () => {
+  const resumen = await crearBo(crearDb()).resumenPeriodo(PERIODO);
+  assert.equal(resumen.total, 2);
+  assert.equal(resumen.enviados, 2);
+  assert.deepEqual(
+    resumen.sinCorreo.map((item) => item.reciboId),
+    ["66666666-6666-4666-8666-666666666666"],
+  );
+});
+
+test("estadoPorReferencia devuelve un mapa por id de recibo o despido", async () => {
+  const estado = await crearBo(crearDb()).estadoPorReferencia("DESPIDO", [ID]);
+  assert.equal(estado[ID].estado, "FALLIDO");
+  assert.equal(estado[ID].notificacionId, CORREO);
+  await assert.rejects(
+    crearBo(crearDb()).estadoPorReferencia("OTRO", [ID]),
+    (error) => error instanceof ErrorNegocio && error.status === 400,
+  );
+});
+
+test("ver expone el detalle de un correo", async () => {
+  const correo = await crearBo(crearDb()).ver(CORREO);
+  assert.equal(correo.destinatario, "ana@ejemplo.test");
+});
+
+test("enviarPrueba exige Superusuario", async () => {
+  await assert.rejects(
+    crearBo(crearDb()).enviarPrueba("prueba@ejemplo.test"),
+    (error) => error instanceof ErrorNegocio && error.status === 403,
+  );
+  const superusuario = new Correo(
+    crearDb(),
+    crearReq({ userID: ID, detallesPerfiles: [{ nombre: "Superusuario" }] }),
+  );
+  const resultado = await superusuario.enviarPrueba("prueba@ejemplo.test");
+  assert.equal(typeof resultado.ok, "boolean");
 });

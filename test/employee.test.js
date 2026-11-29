@@ -142,6 +142,10 @@ function crearDb({
       ejecutadas.push("encolarCorreo");
       return { rows: [{ id: "not-1" }] };
     }
+    if (texto === queries.actualizarEmailPersona) {
+      ejecutadas.push("guardarCorreo");
+      return { rows: [{ id: params[0], email: params[1] }] };
+    }
     if (texto === queries.listarDespidosRegistro) {
       return { rows: despidos };
     }
@@ -398,4 +402,68 @@ test("listarDespidos devuelve el histórico", async () => {
   const filas = [{ id: DESPIDO_ID, motivo: "RENUNCIA" }];
   const db = crearDb({ despidos: filas });
   assert.deepEqual(await crearEmployee(db).listarDespidos(), filas);
+});
+
+test("el resultado del despido informa el estado del correo y su referencia", async () => {
+  const db = crearDb();
+  const sinCorreo = await crearEmployee(db).despedir(
+    PERSONA_ID,
+    "RENUNCIA",
+    "2026-11-18",
+  );
+  assert.equal(sinCorreo.correo.estado, "ENCOLADO");
+  assert.equal(sinCorreo.correo.despidoId, DESPIDO_ID);
+  assert.equal(sinCorreo.correo.destinatario, "luis@ejemplo.test");
+
+  const sinEnvio = await crearEmployee(crearDb()).despedir(
+    PERSONA_ID,
+    "RENUNCIA",
+    "2026-11-18",
+    null,
+    { enviarCorreo: false },
+  );
+  assert.equal(sinEnvio.correo.estado, "NO_SOLICITADO");
+
+  const omitido = await crearEmployee(crearDb({ persona: { ...PERSONA, email: null } })).despedir(
+    PERSONA_ID,
+    "RENUNCIA",
+    "2026-11-18",
+  );
+  assert.equal(omitido.correo.estado, "OMITIDO_SIN_CORREO");
+});
+
+test("emailDestino se guarda en la misma transacción del despido", async () => {
+  const db = crearDb({ persona: { ...PERSONA, email: null } });
+  const resultado = await crearEmployee(db).despedir(
+    PERSONA_ID,
+    "RENUNCIA",
+    "2026-11-18",
+    null,
+    { emailDestino: "nuevo@ejemplo.test" },
+  );
+
+  assert.deepEqual(db.ejecutadas.slice(0, 2), ["guardarCorreo", "insertDespido"]);
+  assert.equal(db.notificaciones[0].destinatario, "nuevo@ejemplo.test");
+  assert.equal(resultado.correo.estado, "ENCOLADO");
+  assert.equal(resultado.correo.destinatario, "nuevo@ejemplo.test");
+});
+
+test("si falla el despido se revierte el correo guardado", async () => {
+  const db = crearDb({ persona: { ...PERSONA, email: null } });
+  const responderOriginal = db.query;
+  const llamadas = [];
+  db.query = async (texto, params) => {
+    llamadas.push(texto);
+    if (texto === queries.insertDespido) {
+      throw new Error("falló el despido");
+    }
+    return responderOriginal(texto, params);
+  };
+  await assert.rejects(
+    () => crearEmployee(db).despedir(PERSONA_ID, "RENUNCIA", "2026-11-18", null, {
+      emailDestino: "nuevo@ejemplo.test",
+    }),
+  );
+  assert.ok(llamadas.includes(queries.actualizarEmailPersona));
+  assert.equal(db.notificaciones.length, 0);
 });

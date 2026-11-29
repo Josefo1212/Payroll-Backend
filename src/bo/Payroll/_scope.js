@@ -15,6 +15,13 @@ export const esGestorNomina = (req) => {
   return detalles.some((perfil) => PERFILES_GESTORES.has(perfil?.nombre));
 };
 
+export const esSuperusuario = (req) => {
+  const detalles = Array.isArray(req?.session?.detallesPerfiles)
+    ? req.session.detallesPerfiles
+    : [];
+  return detalles.some((perfil) => perfil?.nombre === "Superusuario");
+};
+
 export const usuarioIdDeSesion = (req) => {
   const usuarioId = req?.session?.userID;
   if (!usuarioId) {

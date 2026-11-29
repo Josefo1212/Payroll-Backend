@@ -71,6 +71,50 @@ test("verificarDisponibilidad informa cada campo ocupado", async () => {
   assert.equal(resultado.campos.cedula.disponible, false);
 });
 
+test("verificarDisponibilidad normaliza username y correo como el alta", async () => {
+  const db = dbConDisponibilidad();
+  const resultado = await crearUsuario(db).verificarDisponibilidad({
+    username: "Ana.Perez",
+    email: "ANA@EJEMPLO.TEST",
+  });
+  assert.equal(resultado.campos.username.valor, "ana.perez");
+  assert.equal(resultado.campos.email.valor, "ana@ejemplo.test");
+  assert.equal(db.llamadas[1].params[0], "ana.perez");
+});
+
+test("los mensajes de ocupado nombran el campo", async () => {
+  const db = dbConDisponibilidad({ cedula: true, email: true, username: true });
+  const resultado = await crearUsuario(db).verificarDisponibilidad({
+    username: "ana",
+    cedula: "V-1",
+    email: "ana@ejemplo.test",
+  });
+  assert.equal(
+    resultado.campos.cedula.mensaje,
+    "Ya existe una persona con esa cédula.",
+  );
+  assert.equal(
+    resultado.campos.email.mensaje,
+    "Ya existe una persona con ese correo.",
+  );
+  assert.equal(
+    resultado.campos.username.mensaje,
+    "Ya existe un usuario con ese nombre de usuario.",
+  );
+});
+
+test("verificarDisponibilidad limita las consultas por usuario o IP", async () => {
+  const db = dbConDisponibilidad();
+  const req = { ip: "limite-disponibilidad-test" };
+  for (let indice = 0; indice < 40; indice += 1) {
+    await crearUsuario(db, req).verificarDisponibilidad({ username: "ana" });
+  }
+  await assert.rejects(
+    () => crearUsuario(db, req).verificarDisponibilidad({ username: "ana" }),
+    (error) => error instanceof ErrorNegocio && error.status === 429,
+  );
+});
+
 test("verificarDisponibilidad valida el formato antes de consultar", async () => {
   const db = dbConDisponibilidad();
   await assert.rejects(

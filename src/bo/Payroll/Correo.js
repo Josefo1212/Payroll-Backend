@@ -1,18 +1,38 @@
-import { randomUUID } from "node:crypto";
+import Decimal from "decimal.js";
 import { queries } from "./loader.js";
 import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
-import { usuarioIdDeSesion } from "./_scope.js";
-import { correoService } from "../../services/CorreoService.js";
+import { esSuperusuario, usuarioIdDeSesion } from "./_scope.js";
+import { aFechaISO, esFechaISOValida } from "./_fechas.js";
+import { correoService, sanearError } from "../../services/CorreoService.js";
 import { correoWorker } from "../../services/CorreoWorker.js";
 import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
 import {
+  cuerpoHtml,
+  esCorreoValido,
   notificacionService,
   validarCorreo,
 } from "../../services/NotificacionService.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TIPOS = new Set(["RECIBO_PAGO", "DESPIDO", "RECUPERACION", "AVISO"]);
+const TIPOS = new Set(["RECIBO_PAGO", "DESPIDO", "RECUPERACION"]);
 const ESTADOS = new Set(["PENDIENTE", "ENVIANDO", "ENVIADO", "FALLIDO"]);
+const REFERENCIAS = new Set(["RECIBO", "RECIBO_PAGO", "DESPIDO"]);
+const METODOS_PAGO_TEXTO = {
+  TRANSFERENCIA: "Transferencia",
+  PAGO_MOVIL: "Pago móvil",
+  EFECTIVO: "Efectivo",
+  CHEQUE: "Cheque",
+};
+
+const monto = (valor) => new Decimal(valor ?? 0).toFixed(2);
+const nombreDe = (fila) =>
+  [fila?.primer_nombre, fila?.primer_apellido].filter(Boolean).join(" ");
+const sinCorreoDe = (recibo) => ({
+  personaId: recibo.persona_id,
+  nombre: nombreDe(recibo),
+  cedula: recibo.cedula,
+  reciboId: recibo.id,
+});
 
 const exigirUuid = (valor, campo) => {
   if (typeof valor !== "string" || !UUID.test(valor)) {
@@ -41,7 +61,7 @@ class Correo {
     periodoId = null,
     personaId = null,
     busqueda = "",
-    limite = 20,
+    limite = 50,
     offset = 0,
   } = {}) {
     if (tipo !== null && !TIPOS.has(tipo)) {
@@ -103,11 +123,236 @@ class Correo {
       };
     }, {});
 
+    const proveedor = correoService.estado();
     return {
+      // Campos del centro de correos (A4). `totales`/`porPeriodo` se mantienen
+      // para las pantallas que ya consumían este método.
+      ...proveedor,
+      pendientes: totales.PENDIENTE,
+      enviando: totales.ENVIANDO,
+      enviados: totales.ENVIADO,
+      fallidos: totales.FALLIDO,
       totales,
       porPeriodo: Object.values(periodos),
       ...(periodoId ? { periodo: periodos[periodoId] ?? contar([]) } : {}),
     };
+  }
+
+  async ver(id) {
+    exigirUuid(id, "id");
+    const { rows } = await this.db.query(queries.findCorreoPorIdDetalle, [id]);
+    if (!rows[0]) {
+      throw new ErrorNegocio("El correo no existe.", 404);
+    }
+    return rows[0];
+  }
+
+  // Resumen del pago de un período: cuántos recibos tienen correo y quiénes
+  // no. No envía ni encola nada; es la vista previa del modal de pago.
+  async vistaPreviaPagoPeriodo(periodoId) {
+    exigirUuid(periodoId, "periodoId");
+    const { rows } = await this.db.query(queries.findRecibosParaCorreoPorPeriodo, [
+      periodoId,
+    ]);
+    const lista = rows.map((recibo) => ({
+      reciboId: recibo.id,
+      personaId: recibo.persona_id,
+      nombre: nombreDe(recibo),
+      cedula: recibo.cedula,
+      email: esCorreoValido(recibo.email) ? recibo.email.toLowerCase() : null,
+      conCorreo: esCorreoValido(recibo.email),
+    }));
+    return {
+      total: lista.length,
+      conCorreo: lista.filter((item) => item.conCorreo).length,
+      sinCorreo: lista.filter((item) => !item.conCorreo).length,
+      lista,
+    };
+  }
+
+  async resumenPeriodo(periodoId) {
+    exigirUuid(periodoId, "periodoId");
+    const [{ rows: recibos }, { rows: conteos }] = await Promise.all([
+      this.db.query(queries.findRecibosParaCorreoPorPeriodo, [periodoId]),
+      this.db.query(queries.resumenCorreosPorPeriodo),
+    ]);
+    const porEstado = contar(
+      conteos
+        .filter((fila) => fila.periodo_id === periodoId)
+        .map((fila) => ({ estado: fila.estado, total: fila.total })),
+    );
+    return {
+      total: recibos.length,
+      enviados: porEstado.ENVIADO,
+      pendientes: porEstado.PENDIENTE + porEstado.ENVIANDO,
+      fallidos: porEstado.FALLIDO,
+      sinCorreo: recibos.filter((recibo) => !esCorreoValido(recibo.email)).map(sinCorreoDe),
+    };
+  }
+
+  // Render de la plantilla sin tocar la outbox: el modal de despido muestra
+  // exactamente el texto que se enviará.
+  async vistaPreviaDespido(datos = {}) {
+    const { personaId, motivo, fecha, descripcion } = datos ?? {};
+    exigirUuid(personaId, "personaId");
+    if (typeof motivo !== "string" || motivo.trim() === "") {
+      throw new ErrorNegocio("motivo es obligatorio.", 400);
+    }
+    if (!esFechaISOValida(fecha)) {
+      throw new ErrorNegocio("fecha debe tener formato YYYY-MM-DD.", 400);
+    }
+    const { rows } = await this.db.query(queries.findPersonaParaCorreo, [personaId]);
+    const persona = rows[0];
+    if (!persona) {
+      throw new ErrorNegocio("La persona no existe.", 404);
+    }
+    let destinatario = null;
+    try {
+      destinatario = validarCorreo(persona.email, { opcional: true });
+    } catch {
+      destinatario = null;
+    }
+    const mensaje = plantillaCorreoService.construir("DESPIDO", {
+      nombre: nombreDe(persona),
+      motivo,
+      fecha,
+      nota: descripcion ?? null,
+      contacto: process.env.EMPRESA_CONTACTO_RRHH || "Departamento de Recursos Humanos",
+    });
+    return {
+      destinatario,
+      asunto: mensaje.asunto,
+      texto: mensaje.texto,
+      html: cuerpoHtml(mensaje.texto, mensaje.asunto),
+    };
+  }
+
+  // Una sola consulta para toda la página: el front no hace N llamadas.
+  async estadoPorReferencia(tipo, ids = []) {
+    if (!REFERENCIAS.has(tipo)) {
+      throw new ErrorNegocio("tipo no es válido.", 400);
+    }
+    if (!Array.isArray(ids) || ids.length > 200) {
+      throw new ErrorNegocio("ids debe tener como máximo 200 elementos.", 400);
+    }
+    const validos = ids.map((id) => exigirUuid(id, "ids"));
+    if (validos.length === 0) {
+      return {};
+    }
+    const referenciaTipo = tipo === "RECIBO_PAGO" ? "RECIBO" : tipo;
+    const { rows } = await this.db.query(queries.correosPorReferencia, [
+      referenciaTipo,
+      validos,
+    ]);
+    return rows.reduce((resultado, fila) => {
+      if (!resultado[fila.referencia_id]) {
+        resultado[fila.referencia_id] = {
+          estado: fila.estado,
+          destinatario: fila.destinatario,
+          enviado_en: fila.enviado_en,
+          ultimo_error: fila.ultimo_error,
+          notificacionId: fila.id,
+        };
+      }
+      return resultado;
+    }, {});
+  }
+
+  // Recupera pagos a los que no se les envió recibo (o se agregó el correo
+  // después). Respeta la idempotencia por referencia y estado.
+  async encolarRecibosPeriodo(periodoId) {
+    exigirUuid(periodoId, "periodoId");
+    const creadoPor = usuarioIdDeSesion(this.req);
+    const { rows: recibos } = await this.db.query(
+      queries.findRecibosParaCorreoPorPeriodo,
+      [periodoId],
+    );
+    const etiquetaPeriodo = String(
+      recibos[0]?.descripcion ||
+        [recibos[0]?.fecha_inicio, recibos[0]?.fecha_fin].filter(Boolean).join(" al ") ||
+        "período",
+    )
+      .trim()
+      .slice(0, 170);
+
+    return this.db.transaction(async (cliente) => {
+      let encolados = 0;
+      let omitidos = 0;
+      for (const recibo of recibos) {
+        if (!esCorreoValido(recibo.email)) {
+          omitidos += 1;
+          continue;
+        }
+        const { rows: previos } = await cliente.query(queries.correosPorReferencia, [
+          "RECIBO",
+          [recibo.id],
+        ]);
+        if (previos.some((previo) => previo.estado !== "FALLIDO")) {
+          omitidos += 1;
+          continue;
+        }
+        const mensaje = plantillaCorreoService.construir("RECIBO_PAGO", {
+          nombre: nombreDe(recibo),
+          periodo: etiquetaPeriodo,
+          fechaPago: recibo.fecha_pago ? aFechaISO(recibo.fecha_pago) : "",
+          monto: monto(recibo.monto_total),
+          metodoPago: METODOS_PAGO_TEXTO[recibo.metodo_pago] ?? recibo.metodo_pago ?? "",
+        });
+        const encolado = await notificacionService.encolar(cliente, {
+          tipo: "RECIBO_PAGO",
+          destinatario: recibo.email,
+          asunto: mensaje.asunto,
+          cuerpo: mensaje.texto,
+          referenciaTipo: "RECIBO",
+          referenciaId: recibo.id,
+          periodoId,
+          personaId: recibo.persona_id,
+          creadoPor,
+        });
+        if (encolado) {
+          encolados += 1;
+        } else {
+          omitidos += 1;
+        }
+      }
+      return { encolados, omitidos };
+    });
+  }
+
+  async enviarPendientes(periodoId = null) {
+    return this.procesar({ periodoId });
+  }
+
+  async reintentar(ids = []) {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200) {
+      throw new ErrorNegocio("ids debe tener entre 1 y 200 elementos.", 400);
+    }
+    const validos = ids.map((id) => exigirUuid(id, "ids"));
+    const { rows } = await this.db.query(queries.reintentarCorreosPorIds, [validos]);
+    const resultado = await correoWorker.procesarAhora({ ids: validos });
+    return { reencolados: rows.length, ...resultado };
+  }
+
+  async enviarPrueba(destinatario) {
+    if (!esSuperusuario(this.req)) {
+      throw new ErrorNegocio("Solo un Superusuario puede enviar correos de prueba.", 403);
+    }
+    const correo = validarCorreo(destinatario);
+    const texto =
+      "Este es un correo de prueba del sistema de nómina Onyx. " +
+      "Si lo recibiste, la configuración de envío funciona correctamente.";
+    try {
+      await correoService.enviar({
+        destinatario: correo,
+        asunto: "Correo de prueba — Onyx Nómina",
+        texto,
+        html: cuerpoHtml(texto, "Correo de prueba — Onyx Nómina"),
+        adjuntos: [],
+      });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: sanearError(error) };
+    }
   }
 
   async procesar({ periodoId = null, ids = null } = {}) {
@@ -202,27 +447,48 @@ class Correo {
       nota,
       contacto: process.env.EMPRESA_CONTACTO_RRHH || "Departamento de Recursos Humanos",
     });
-    const referenciaId = randomUUID();
+    // La referencia es el despido, no un UUID nuevo: así el estado se consulta
+    // con estadoPorReferencia('DESPIDO', [despidoId]) y no se duplica el aviso.
+    const { rows: previos } = await this.db.query(queries.correosPorReferencia, [
+      "DESPIDO",
+      [despidoId],
+    ]);
+    const vigente = previos.find((previo) => previo.estado !== "FALLIDO");
+    if (vigente) {
+      return {
+        id: despidoId,
+        notificacionId: vigente.id,
+        destinatario: vigente.destinatario ?? destinatario,
+        asunto: vigente.asunto ?? mensaje.asunto,
+        reutilizado: true,
+      };
+    }
 
     return this.db.transaction(async (cliente) => {
-      const encolado = await notificacionService.encolar(
+      const notificacionId = await notificacionService.encolar(
         cliente,
         {
           tipo: "DESPIDO",
           destinatario,
           asunto: mensaje.asunto,
           cuerpo: mensaje.texto,
-          referenciaTipo: "DESPIDO_REENVIO",
-          referenciaId,
+          referenciaTipo: "DESPIDO",
+          referenciaId: despidoId,
           personaId: despido.persona_id,
           creadoPor,
         },
         null,
+        { devolverId: true },
       );
-      if (!encolado) {
+      if (!notificacionId) {
         throw new ErrorNegocio("No se pudo encolar el correo.", 409);
       }
-      return { id: referenciaId, destinatario, asunto: mensaje.asunto };
+      return {
+        id: despidoId,
+        notificacionId: typeof notificacionId === "string" ? notificacionId : null,
+        destinatario,
+        asunto: mensaje.asunto,
+      };
     });
   }
 }

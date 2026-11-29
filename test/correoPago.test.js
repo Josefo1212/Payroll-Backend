@@ -190,6 +190,38 @@ test("pagar encola un correo con referencias y omite los que no tienen email", a
   assert.ok(db.llamadas.some((llamada) => llamada.texto === "COMMIT"));
 });
 
+test("pagar con enviarCorreos=false no encola y devuelve sinCorreo", async () => {
+  const db = crearDb();
+  const resultado = await crearPeriodo(db).pagar(
+    PERIODO_ID,
+    "2026-12-01",
+    "TRANSFERENCIA",
+    null,
+    null,
+    { enviarCorreos: false },
+  );
+
+  assert.equal(resultado.recibosPagados, 3);
+  assert.equal(resultado.encolados, 0);
+  assert.equal(db.notificaciones.length, 0);
+  assert.deepEqual(
+    resultado.sinCorreo.map((persona) => persona.cedula),
+    ["V-11223344"],
+  );
+});
+
+test("pagar devuelve sinCorreo con nombre y cédula", async () => {
+  const db = crearDb();
+  const resultado = await crearPeriodo(db).pagar(PERIODO_ID, "2026-12-01", "TRANSFERENCIA");
+  assert.deepEqual(resultado.sinCorreo, [
+    {
+      personaId: RECIBOS[2].persona_id,
+      nombre: "Pedro Pérez",
+      cedula: "V-11223344",
+    },
+  ]);
+});
+
 test("un fallo al encolar no revierte el pago", async () => {
   const db = crearDb({ fallarPara: "ana@ejemplo.test" });
   const original = console.error;

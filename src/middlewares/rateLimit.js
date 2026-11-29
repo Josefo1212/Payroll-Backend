@@ -9,6 +9,47 @@ const MAX_ENTRADAS = 5_000;
 // cuentas desde una misma IP.
 //
 // `ahora` se inyecta para poder probar el paso del tiempo sin esperar.
+// Limita consultas de lectura por usuario (o por IP en el registro anónimo).
+// A diferencia del limitador de fallos, aquí se cuenta cada petición: la
+// disponibilidad revela si una cédula/correo/username está ocupado y no debe
+// poder usarse como directorio. Se usa desde el BO porque /execute es una
+// sola ruta para todos los métodos.
+export const crearLimiteDeConsultas = ({
+  maximo = 40,
+  ventanaMs = 60 * 1000,
+  ahora = Date.now,
+  clave = (req) => req?.session?.userID || req?.user?.sub || req?.ip || req?.socket?.remoteAddress || "anonima",
+} = {}) => {
+  const consultas = new Map();
+
+  const consultar = (req) => {
+    const instante = ahora();
+    const id = clave(req) || "anonima";
+    const registro = consultas.get(id);
+    if (!registro || registro.reiniciaEn <= instante) {
+      if (consultas.size > MAX_ENTRADAS) {
+        consultas.clear();
+      }
+      consultas.set(id, { conteo: 1, reiniciaEn: instante + ventanaMs });
+      return { permitido: true };
+    }
+    if (registro.conteo >= maximo) {
+      return {
+        permitido: false,
+        reintentarEn: Math.max(1, Math.ceil((registro.reiniciaEn - instante) / 1000)),
+      };
+    }
+    registro.conteo += 1;
+    return { permitido: true };
+  };
+
+  return {
+    consultar,
+    limpiar: () => consultas.clear(),
+    consultas,
+  };
+};
+
 export const crearLimiteDeFallos = ({
   maximo = MAXIMO_POR_DEFECTO,
   ventanaMs = VENTANA_POR_DEFECTO_MS,

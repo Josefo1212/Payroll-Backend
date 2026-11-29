@@ -6,7 +6,12 @@ import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { passwordService } from "../../services/PasswordService.js";
 import { tokenService } from "../../services/TokenService.js";
 import { textoService } from "../../services/TextoService.js";
-import { validarCorreo } from "../../services/NotificacionService.js";
+import {
+  normalizarCorreo,
+  validarCorreo,
+} from "../../services/NotificacionService.js";
+import { crearLimiteDeConsultas } from "../../middlewares/rateLimit.js";
+import { CORREO_MAX } from "../../config/security.js";
 
 const PERFIL_PROTEGIDO = "Superusuario";
 
@@ -94,15 +99,29 @@ const validarUsername = (valor) => {
       400,
     );
   }
-  return nombre;
+  // username y email son varchar (no citext): guardar siempre en minúsculas
+  // hace que la búsqueda temprana y el alta con UNIQUE coincidan.
+  return nombre.toLowerCase();
 };
+
+export const normalizarUsername = validarUsername;
+export const normalizarEmail = (valor) => normalizarCorreo(valor);
 
 // Forma única para el 200 de disponibilidad y para el 409 de registrar: el
 // front consume `campos` sin adivinar qué consulta originó el conflicto.
+const MENSAJES_OCUPADO = {
+  cedula: "Ya existe una persona con esa cédula.",
+  email: "Ya existe una persona con ese correo.",
+  username: "Ya existe un usuario con ese nombre de usuario.",
+};
+
 const detalleDisponibilidad = (campo, ocupado) => ({
   disponible: !ocupado,
-  mensaje: ocupado ? `Ya existe un registro con ese ${campo}.` : null,
+  mensaje: ocupado ? MENSAJES_OCUPADO[campo] : null,
 });
+
+// 40 consultas por minuto y usuario (o IP en el registro anónimo).
+const limiteDisponibilidad = crearLimiteDeConsultas({ maximo: 40 });
 
 const respuestaDisponibilidad = (valores, ocupados) => {
   const campos = {};
@@ -133,6 +152,13 @@ export class User {
   // Método del prototipo: Security.executeMethod lo invoca por reflexión y lo
   // busca con hasOwnProperty sobre User.prototype.
   async verificarDisponibilidad(datos = {}) {
+    const permitido = limiteDisponibilidad.consultar(this.#req);
+    if (!permitido.permitido) {
+      throw new ErrorNegocio(
+        `Demasiadas consultas de disponibilidad. Vuelve a intentar en ${permitido.reintentarEn} segundos.`,
+        429,
+      );
+    }
     const { username, cedula, email } = datos ?? {};
     const valores = {};
     if (username != null && String(username).trim() !== "") {

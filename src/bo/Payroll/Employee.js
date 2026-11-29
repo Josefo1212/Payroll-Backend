@@ -9,6 +9,7 @@ import {
   validarCorreo,
 } from "../../services/NotificacionService.js";
 import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
+import { Correo } from "./Correo.js";
 
 const ESTADOS = new Set(["ACTIVO", "INACTIVO", "TODOS"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,8 +99,19 @@ export class Employee {
     return rows.map((fila) => fila.motivo);
   }
 
-  async despedir(personaId, motivo, fecha, descripcion = null) {
+  async despedir(
+    personaId,
+    motivo,
+    fecha,
+    descripcion = null,
+    opciones = {},
+  ) {
     const id = this.#exigirPersonaId(personaId);
+    const enviarCorreo = opciones?.enviarCorreo !== false;
+    const emailDestino =
+      opciones?.emailDestino == null || opciones.emailDestino === ""
+        ? null
+        : validarCorreo(opciones.emailDestino);
 
     const motivos = await this.listarMotivos();
     if (!motivos.includes(motivo)) {
@@ -145,6 +157,33 @@ export class Employee {
           "La persona no tiene un contrato vigente.",
           409,
         );
+      }
+
+      // Si RRHH escribió un correo para alguien que no tenía, se guarda en
+      // la misma transacción: si falla cualquier paso del despido, se revierte.
+      let correoGuardado = null;
+      if (emailDestino) {
+        let correoValido = null;
+        try {
+          correoValido = validarCorreo(persona.email, { opcional: true });
+        } catch {
+          correoValido = null;
+        }
+        if (!correoValido) {
+          try {
+            const { rows } = await cliente.query(queries.actualizarEmailPersona, [
+              id,
+              emailDestino,
+            ]);
+            correoGuardado = emailDestino;
+            persona.email = rows?.[0]?.email ?? emailDestino;
+          } catch (error) {
+            if (error?.code === "23505") {
+              throw new ErrorNegocio("Ese correo ya está registrado.", 409);
+            }
+            throw error;
+          }
+        }
       }
 
       const inicioContrato = aFechaISO(contrato.fecha_inicio);
@@ -204,30 +243,47 @@ export class Employee {
       const nombre = [persona.primer_nombre, persona.primer_apellido]
         .filter(Boolean)
         .join(" ");
+      const despidoId = insertados[0].id;
       let destinatario = null;
       try {
         destinatario = validarCorreo(persona.email, { opcional: true });
       } catch {
         console.warn("Correo de la persona no válido; no se encola el aviso.");
       }
-      const mensaje = plantillaCorreoService.construir("DESPIDO", {
-        nombre,
-        motivo,
-        fecha,
-        nota,
-        contacto: process.env.EMPRESA_CONTACTO_RRHH || "Departamento de Recursos Humanos",
-      });
 
-      const correoEncolado = await notificacionService.encolar(cliente, {
-        tipo: "DESPIDO",
-        destinatario,
-        asunto: mensaje.asunto,
-        cuerpo: mensaje.texto,
-        referenciaTipo: "DESPIDO",
-        referenciaId: insertados[0].id,
-        personaId: id,
-        creadoPor: registradoPor,
-      });
+      let correoEncolado = false;
+      let notificacionId = null;
+      if (enviarCorreo && destinatario) {
+        const mensaje = plantillaCorreoService.construir("DESPIDO", {
+          nombre,
+          motivo,
+          fecha,
+          nota,
+          contacto: process.env.EMPRESA_CONTACTO_RRHH || "Departamento de Recursos Humanos",
+        });
+        notificacionId = await notificacionService.encolar(
+          cliente,
+          {
+            tipo: "DESPIDO",
+            destinatario,
+            asunto: mensaje.asunto,
+            cuerpo: mensaje.texto,
+            referenciaTipo: "DESPIDO",
+            referenciaId: despidoId,
+            personaId: id,
+            creadoPor: registradoPor,
+          },
+          null,
+          { devolverId: true },
+        );
+        correoEncolado = Boolean(notificacionId);
+      }
+
+      const estadoCorreo = !enviarCorreo
+        ? "NO_SOLICITADO"
+        : correoEncolado
+          ? "ENCOLADO"
+          : "OMITIDO_SIN_CORREO";
 
       return {
         despido: normalizarFechas(insertados[0], ["fecha_despido"]),
@@ -236,7 +292,23 @@ export class Employee {
         sesionesCerradas,
         tokensRevocados,
         correoEncolado,
+        correo: {
+          estado: estadoCorreo,
+          destinatario: enviarCorreo ? destinatario : null,
+          notificacionId: correoEncolado && typeof notificacionId === "string" ? notificacionId : null,
+          despidoId,
+        },
       };
     });
+  }
+
+  // Estos dos métodos viven en Employee para que el front pueda corregir un
+  // correo o reenviar un despido antiguo desde la ficha de la persona.
+  async actualizarEmail(personaId, email) {
+    return new Correo(this.#db, this.#req).actualizarEmail(personaId, email);
+  }
+
+  async enviarCorreoDespido(despidoId) {
+    return new Correo(this.#db, this.#req).enviarCorreoDespido(despidoId);
   }
 }
