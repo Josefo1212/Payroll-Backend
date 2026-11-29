@@ -70,7 +70,11 @@ const DETALLE = [
   { tipo_concepto: "ASIGNACION", nombre_concepto: "Sueldo", monto: "980.00" },
 ];
 
-function crearDb({ fallarPara = null, fallarInsercion = false } = {}) {
+function crearDb({
+  fallarPara = null,
+  fallarInsercion = false,
+  destinatarios = [],
+} = {}) {
   const llamadas = [];
   const notificaciones = [];
   const cliente = {
@@ -96,6 +100,9 @@ function crearDb({ fallarPara = null, fallarInsercion = false } = {}) {
       }
       if (texto === queries.findRecibosParaCorreoPorPeriodo) {
         return { rows: RECIBOS };
+      }
+      if (texto === queries.destinatariosAvisoColectivo) {
+        return { rows: destinatarios };
       }
       if (texto === queries.findDetallePorRecibo) {
         return { rows: DETALLE };
@@ -190,6 +197,81 @@ test("pagar encola un correo con referencias y omite los que no tienen email", a
   assert.ok(db.llamadas.some((llamada) => llamada.texto === "COMMIT"));
 });
 
+test("pagar avisa a todos los empleados activos y a RRHH sin montos", async () => {
+  const db = crearDb({
+    destinatarios: [
+      {
+        persona_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        email: "luis@ejemplo.test",
+        primer_nombre: "Luis",
+        primer_apellido: "Gómez",
+        es_gestor: false,
+      },
+      {
+        persona_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        email: " NoTieneRecibo@Ejemplo.test ",
+        primer_nombre: "Elena",
+        primer_apellido: "Ruiz",
+        es_gestor: false,
+      },
+      {
+        persona_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        email: "rrhh@ejemplo.test",
+        primer_nombre: "Rosa",
+        primer_apellido: "Vargas",
+        es_gestor: true,
+      },
+      {
+        persona_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        email: "rrhh@ejemplo.test",
+        primer_nombre: "Rosa",
+        primer_apellido: "Vargas",
+        es_gestor: true,
+      },
+      {
+        persona_id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        email: "no-valido",
+        primer_nombre: "Pedro",
+        primer_apellido: "Pérez",
+        es_gestor: true,
+      },
+    ],
+  });
+
+  const resultado = await crearPeriodo(db).pagar(
+    PERIODO_ID,
+    "2026-12-01",
+    "TRANSFERENCIA",
+  );
+
+  assert.deepEqual(resultado.avisoColectivo, {
+    destinatarios: 3,
+    encolados: 3,
+    omitidos: 0,
+  });
+  // Dos recibos individuales + tres avisos colectivos.
+  assert.equal(db.notificaciones.length, 5);
+  const avisos = db.notificaciones.slice(2);
+  assert.deepEqual(
+    avisos.map((correo) => correo.destinatario),
+    ["luis@ejemplo.test", "notienerecibo@ejemplo.test", "rrhh@ejemplo.test"],
+  );
+  assert.ok(
+    avisos.every(
+      (correo) =>
+        correo.tipo === "RECIBO_PAGO" &&
+        correo.referenciaTipo === "PERIODO" &&
+        correo.referenciaId === PERIODO_ID &&
+        correo.periodoId === PERIODO_ID,
+    ),
+  );
+  assert.match(avisos[0].cuerpo, /Estimado\/a Luis Gómez/);
+  assert.match(avisos[0].cuerpo, /Quincena 2 de noviembre 2026/);
+  assert.match(avisos[0].cuerpo, /2026-12-01/);
+  assert.ok(!avisos[0].cuerpo.includes("1,465.11"));
+  assert.ok(!avisos[0].cuerpo.includes("980.00"));
+});
+
 test("pagar con enviarCorreos=false no encola y devuelve sinCorreo", async () => {
   const db = crearDb();
   const resultado = await crearPeriodo(db).pagar(
@@ -204,6 +286,11 @@ test("pagar con enviarCorreos=false no encola y devuelve sinCorreo", async () =>
   assert.equal(resultado.recibosPagados, 3);
   assert.equal(resultado.encolados, 0);
   assert.equal(db.notificaciones.length, 0);
+  assert.deepEqual(resultado.avisoColectivo, {
+    destinatarios: 0,
+    encolados: 0,
+    omitidos: 0,
+  });
   assert.deepEqual(
     resultado.sinCorreo.map((persona) => persona.cedula),
     ["V-11223344"],

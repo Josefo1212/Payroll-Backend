@@ -77,6 +77,38 @@ const CUERPOS = {
       "Si no fuiste tú, ignora este correo.",
     ].join("\n"),
   }),
+  // Avisos colectivos: no se ofrecen en la vista previa del centro de correos
+  // porque se generan solos al despedir o al pagar una nómina.
+  AVISO_DESPIDO: (datos) => ({
+    asunto: `Aviso de baja laboral — ${escaparHtml(limite(datos.nombre, 150))}`.slice(0, 200),
+    texto: [
+      `Estimado/a ${limite(datos.nombre, 120) || "equipo"}:`,
+      "",
+      `Se ha registrado la baja laboral de ${limite(datos.empleado, 150)}.`,
+      `Motivo: ${limite(datos.motivo, 120)}`,
+      `Fecha de despido: ${limite(datos.fecha, 40)}`,
+      datos.nota ? `Observaciones: ${limite(datos.nota, 500)}` : null,
+      "",
+      "Atentamente,",
+      limite(datos.contacto, 120) || "Departamento de Recursos Humanos",
+    ]
+      .filter((linea) => linea !== null)
+      .join("\n"),
+  }),
+  AVISO_PAGO: (datos) => ({
+    asunto: `Nómina pagada — ${escaparHtml(limite(datos.periodo, 170))}`.slice(0, 200),
+    texto: [
+      `Estimado/a ${limite(datos.nombre, 120) || "equipo"}:`,
+      "",
+      `Se ha completado el pago de la nómina correspondiente al período ${limite(datos.periodo, 170)}.`,
+      `Fecha de pago: ${limite(datos.fechaPago, 40)}`,
+      "",
+      "Cada persona con recibo en este período recibe su comprobante por correo.",
+      "",
+      "Atentamente,",
+      "Sistema de Nómina",
+    ].join("\n"),
+  }),
 };
 
 const EJEMPLOS = {

@@ -1086,6 +1086,39 @@ findDespidoParaCorreo: |
     JOIN persona p ON p.id = d.persona_id
    WHERE d.id = $1
 
+# Avisos colectivos: empleados activos con correo, más quienes tienen un
+# perfil de RRHH/Administración/Superusuario activo. La persona excluida es la
+# que se acaba de despedir: ya recibe su notificación individual.
+destinatariosAvisoColectivo: |
+  WITH base AS (
+    SELECT p.id AS persona_id, p.email, p.primer_nombre, p.primer_apellido,
+           false AS es_gestor
+      FROM persona p
+     WHERE ($1::uuid IS NULL OR p.id <> $1)
+       AND p.estado = 'ACTIVO'
+       AND p.email IS NOT NULL
+       AND btrim(p.email) <> ''
+    UNION ALL
+    SELECT p.id AS persona_id, p.email, p.primer_nombre, p.primer_apellido,
+           true AS es_gestor
+      FROM persona p
+      JOIN usuario u ON u.persona_id = p.id
+      JOIN usuario_perfil up ON up.usuario_id = u.id
+      JOIN perfil pf ON pf.id = up.perfil_id
+     WHERE ($1::uuid IS NULL OR p.id <> $1)
+       AND p.estado = 'ACTIVO'
+       AND u.activo
+       AND pf.activo
+       AND pf.nombre_perfil IN ('RRHH', 'Administrador', 'Superusuario')
+       AND p.email IS NOT NULL
+       AND btrim(p.email) <> ''
+  )
+  SELECT persona_id, email, primer_nombre, primer_apellido,
+         bool_or(es_gestor) AS es_gestor
+    FROM base
+   GROUP BY persona_id, email, primer_nombre, primer_apellido
+   ORDER BY primer_apellido, primer_nombre, persona_id
+
 # Una sola consulta para saber el estado de los recibos/despidos visibles en
 # una página. `tipo` es referencia_tipo ('RECIBO' o 'DESPIDO').
 correosPorReferencia: |

@@ -4,7 +4,11 @@ import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { PayrollWriter } from "./PayrollWriter.js";
 import { textoService } from "../../services/TextoService.js";
 import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
-import { notificacionService, esCorreoValido } from "../../services/NotificacionService.js";
+import {
+  notificacionService,
+  esCorreoValido,
+  destinatariosUnicos,
+} from "../../services/NotificacionService.js";
 import { aFechaISO } from "./_fechas.js";
 
 const FECHA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
@@ -175,6 +179,8 @@ export class Period {
     opciones = {},
   ) {
     const enviarCorreos = opciones?.enviarCorreos !== false;
+    const enviarAvisoColectivo =
+      enviarCorreos && opciones?.enviarAvisoColectivo !== false;
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
       throw new ErrorNegocio("Debes iniciar sesión.", 401);
@@ -269,12 +275,51 @@ export class Period {
         }
       }
 
+      let avisoColectivo = { destinatarios: 0, encolados: 0, omitidos: 0 };
+      if (enviarAvisoColectivo) {
+        try {
+          const { rows } = await cliente.query(
+            queries.destinatariosAvisoColectivo,
+            [null],
+          );
+          const destinatarios = destinatariosUnicos(rows);
+          const datosAviso = {
+            periodo: etiquetaPeriodo,
+            fechaPago: aFechaISO(fechaPago),
+          };
+          const enviados = await notificacionService.encolarColectivo(cliente, {
+            destinatarios,
+            tipo: "RECIBO_PAGO",
+            referenciaTipo: "PERIODO",
+            referenciaId: periodo.id,
+            periodoId: periodo.id,
+            creadoPor: usuarioId,
+            construirMensaje: (destinatario) =>
+              plantillaCorreoService.construir("AVISO_PAGO", {
+                ...datosAviso,
+                nombre: destinatario.nombre || "equipo",
+              }),
+          });
+          avisoColectivo = {
+            destinatarios: destinatarios.length,
+            ...enviados,
+          };
+        } catch (error) {
+          // El pago ya está confirmado: si falla el aviso general, la pantalla
+          // de correos podrá reintentarlo sin volver a pagar la nómina.
+          console.error("No se pudo preparar el aviso colectivo de pago:", {
+            motivo: error?.message ?? error,
+          });
+        }
+      }
+
       return {
         periodo: actualizado[0],
         recibosPagados: pagados.length,
         encolados,
         omitidos,
         sinCorreo,
+        avisoColectivo,
       };
     });
   }

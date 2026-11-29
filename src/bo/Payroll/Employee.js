@@ -5,6 +5,7 @@ import { textoService } from "../../services/TextoService.js";
 import { usuarioIdDeSesion } from "./_scope.js";
 import { aFechaISO, esFechaISOValida } from "./_fechas.js";
 import {
+  destinatariosUnicos,
   notificacionService,
   validarCorreo,
 } from "../../services/NotificacionService.js";
@@ -108,6 +109,8 @@ export class Employee {
   ) {
     const id = this.#exigirPersonaId(personaId);
     const enviarCorreo = opciones?.enviarCorreo !== false;
+    const enviarAvisoColectivo =
+      enviarCorreo && opciones?.enviarAvisoColectivo !== false;
     const emailDestino =
       opciones?.emailDestino == null || opciones.emailDestino === ""
         ? null
@@ -279,6 +282,49 @@ export class Employee {
         correoEncolado = Boolean(notificacionId);
       }
 
+      let avisoColectivo = { destinatarios: 0, encolados: 0, omitidos: 0 };
+      if (enviarAvisoColectivo) {
+        try {
+          const { rows } = await cliente.query(
+            queries.destinatariosAvisoColectivo,
+            [id],
+          );
+          const destinatarios = destinatariosUnicos(rows, id);
+          const datosAviso = {
+            nombre: nombre || "equipo",
+            empleado: nombre || "la persona indicada",
+            motivo,
+            fecha,
+            nota,
+            contacto:
+              process.env.EMPRESA_CONTACTO_RRHH ||
+              "Departamento de Recursos Humanos",
+          };
+          const enviados = await notificacionService.encolarColectivo(cliente, {
+            destinatarios,
+            tipo: "DESPIDO",
+            referenciaTipo: "DESPIDO_AVISO",
+            referenciaId: despidoId,
+            creadoPor: registradoPor,
+            construirMensaje: (destinatario) =>
+              plantillaCorreoService.construir("AVISO_DESPIDO", {
+                ...datosAviso,
+                nombre: destinatario.nombre || "equipo",
+              }),
+          });
+          avisoColectivo = {
+            destinatarios: destinatarios.length,
+            ...enviados,
+          };
+        } catch (error) {
+          // El despido ya quedó registrado: un problema del aviso colectivo
+          // no debe dejar la baja a medias ni revertir el correo individual.
+          console.error("No se pudo preparar el aviso colectivo de despido:", {
+            motivo: error?.message ?? error,
+          });
+        }
+      }
+
       const estadoCorreo = !enviarCorreo
         ? "NO_SOLICITADO"
         : correoEncolado
@@ -286,6 +332,7 @@ export class Employee {
           : "OMITIDO_SIN_CORREO";
 
       return {
+        avisoColectivo,
         despido: normalizarFechas(insertados[0], ["fecha_despido"]),
         contrato: normalizarFechas(contratoFinal[0], ["fecha_fin"]),
         usuarioDesactivado: Boolean(usuario),

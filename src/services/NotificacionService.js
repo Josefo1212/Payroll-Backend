@@ -27,6 +27,35 @@ export const validarCorreo = (valor, { opcional = false } = {}) => {
   return correo;
 };
 
+// Los avisos colectivos llegan de una consulta con una fila por persona (y
+// otra por perfil de gestor). Se deduplican por correo normalizado para que
+// RRHH con varios perfiles reciba un solo mensaje.
+export const destinatariosUnicos = (filas = [], excluirPersonaId = null) => {
+  const vistos = new Set();
+  return filas.reduce((destinatarios, fila) => {
+    const personaId = fila.persona_id ?? fila.id ?? null;
+    const destinatario = normalizarCorreo(fila.email ?? fila.destinatario);
+    if (
+      (excluirPersonaId && personaId === excluirPersonaId) ||
+      !esCorreoValido(destinatario) ||
+      vistos.has(destinatario)
+    ) {
+      return destinatarios;
+    }
+    vistos.add(destinatario);
+    const nombre = [fila.primer_nombre, fila.primer_apellido]
+      .filter(Boolean)
+      .join(" ");
+    destinatarios.push({
+      personaId,
+      destinatario,
+      nombre,
+      esGestor: Boolean(fila.es_gestor),
+    });
+    return destinatarios;
+  }, []);
+};
+
 export const cuerpoHtml = (cuerpo, asunto = "") => {
   const escapar = (texto) =>
     String(texto ?? "")
@@ -95,6 +124,45 @@ class NotificacionService {
       });
       return false;
     }
+  };
+
+  // Encuela el mismo aviso a cada destinatario con una plantilla distinta
+  // (el saludo lleva el nombre de quien recibe el correo). Un fallo puntual
+  // no revierte la operación que originó el aviso: `encolar` ya usa savepoints.
+  encolarColectivo = async (
+    cliente,
+    {
+      destinatarios = [],
+      tipo,
+      referenciaTipo,
+      referenciaId = null,
+      periodoId = null,
+      creadoPor = null,
+      construirMensaje,
+    },
+  ) => {
+    let encolados = 0;
+    let omitidos = 0;
+    for (const destinatario of destinatarios) {
+      const mensaje = construirMensaje(destinatario);
+      const encolado = await this.encolar(cliente, {
+        tipo,
+        destinatario: destinatario.destinatario,
+        asunto: mensaje.asunto,
+        cuerpo: mensaje.texto,
+        referenciaTipo,
+        referenciaId,
+        periodoId,
+        personaId: destinatario.personaId,
+        creadoPor,
+      });
+      if (encolado) {
+        encolados += 1;
+      } else {
+        omitidos += 1;
+      }
+    }
+    return { encolados, omitidos };
   };
 }
 

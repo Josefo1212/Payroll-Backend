@@ -50,6 +50,7 @@ function crearDb({
   tokens = 2,
   sesiones = 1,
   fallarCorreo = false,
+  destinatarios = [],
 } = {}) {
   const llamadas = [];
   const ejecutadas = [];
@@ -142,6 +143,9 @@ function crearDb({
       ejecutadas.push("encolarCorreo");
       return { rows: [{ id: "not-1" }] };
     }
+    if (texto === queries.destinatariosAvisoColectivo) {
+      return { rows: destinatarios };
+    }
     if (texto === queries.actualizarEmailPersona) {
       ejecutadas.push("guardarCorreo");
       return { rows: [{ id: params[0], email: params[1] }] };
@@ -223,6 +227,82 @@ test("despedir encola un correo formal con motivo, fecha y descripción", async 
   assert.match(correo.cuerpo, /2026-11-18/);
   assert.match(correo.cuerpo, /Renuncia voluntaria/);
   assert.ok(!correo.cuerpo.includes("ana@ejemplo.test"));
+});
+
+test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", async () => {
+  const db = crearDb({
+    destinatarios: [
+      // El despedido ya quedó inactivo y recibió su correo individual.
+      {
+        persona_id: PERSONA_ID,
+        email: "luis@ejemplo.test",
+        primer_nombre: "Luis",
+        primer_apellido: "Gómez",
+        es_gestor: false,
+      },
+      {
+        persona_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        email: " Ana@Ejemplo.test ",
+        primer_nombre: "Ana",
+        primer_apellido: "Díaz",
+        es_gestor: false,
+      },
+      // Misma persona con dos perfiles de gestión: un solo correo.
+      {
+        persona_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        email: "rrhh@ejemplo.test",
+        primer_nombre: "Rosa",
+        primer_apellido: "Vargas",
+        es_gestor: true,
+      },
+      {
+        persona_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        email: "rrhh@ejemplo.test",
+        primer_nombre: "Rosa",
+        primer_apellido: "Vargas",
+        es_gestor: true,
+      },
+      {
+        persona_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        email: "correo-no-valido",
+        primer_nombre: "Pedro",
+        primer_apellido: "Pérez",
+        es_gestor: true,
+      },
+    ],
+  });
+
+  const resultado = await crearEmployee(db).despedir(
+    PERSONA_ID,
+    "DESPIDO_JUSTIFICADO",
+    "2026-11-18",
+    "Entregar credenciales",
+  );
+
+  assert.deepEqual(resultado.avisoColectivo, {
+    destinatarios: 2,
+    encolados: 2,
+    omitidos: 0,
+  });
+  assert.equal(db.notificaciones.length, 3);
+  assert.deepEqual(
+    db.notificaciones.map((correo) => correo.destinatario),
+    ["luis@ejemplo.test", "ana@ejemplo.test", "rrhh@ejemplo.test"],
+  );
+  const avisos = db.notificaciones.slice(1);
+  assert.ok(
+    avisos.every(
+      (correo) =>
+        correo.tipo === "DESPIDO" &&
+        correo.referenciaTipo === "DESPIDO_AVISO" &&
+        correo.referenciaId === DESPIDO_ID,
+    ),
+  );
+  assert.match(avisos[0].cuerpo, /Estimado\/a Ana Díaz/);
+  assert.match(avisos[0].cuerpo, /Luis Gómez/);
+  assert.match(avisos[0].cuerpo, /DESPIDO_JUSTIFICADO/);
+  assert.match(avisos[0].cuerpo, /Entregar credenciales/);
+  assert.ok(!avisos[0].cuerpo.includes("ana@ejemplo.test"));
 });
 
 test("despedir sin email completa el despido sin encolar correo", async () => {
@@ -423,6 +503,11 @@ test("el resultado del despido informa el estado del correo y su referencia", as
     { enviarCorreo: false },
   );
   assert.equal(sinEnvio.correo.estado, "NO_SOLICITADO");
+  assert.deepEqual(sinEnvio.avisoColectivo, {
+    destinatarios: 0,
+    encolados: 0,
+    omitidos: 0,
+  });
 
   const omitido = await crearEmployee(crearDb({ persona: { ...PERSONA, email: null } })).despedir(
     PERSONA_ID,
