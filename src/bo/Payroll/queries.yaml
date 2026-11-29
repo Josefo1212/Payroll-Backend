@@ -1008,3 +1008,80 @@ listarMotivosDespido: |
   JOIN pg_type t ON t.oid = e.enumtypid
   WHERE t.typname = 'motivo_despido'
   ORDER BY e.enumsortorder
+
+# ---------------------------------------------------------------------------
+# Centro de correos (Payroll/Correo)
+# ---------------------------------------------------------------------------
+listarCorreos: |
+  SELECT n.id, n.tipo, n.referencia_tipo, n.referencia_id,
+         n.periodo_id, n.persona_id, n.destinatario, n.asunto, n.cuerpo,
+         n.estado, n.proveedor, n.intentos, n.ultimo_error,
+         n.creado_en, n.enviado_en, n.proximo_intento, n.adjunto_nombre,
+         pn.descripcion AS periodo_descripcion,
+         trim(concat_ws(' ', p.primer_nombre, p.primer_apellido)) AS persona_nombre
+    FROM notificacion_correo n
+    LEFT JOIN periodo_nomina pn ON pn.id = n.periodo_id
+    LEFT JOIN persona p ON p.id = n.persona_id
+   WHERE ($1::varchar IS NULL OR n.tipo = $1)
+     AND ($2::varchar IS NULL OR n.estado = $2)
+     AND ($3::uuid IS NULL OR n.periodo_id = $3)
+     AND ($4::uuid IS NULL OR n.persona_id = $4)
+     AND ($5::varchar IS NULL OR n.destinatario ILIKE '%' || $5 || '%'
+          OR n.asunto ILIKE '%' || $5 || '%')
+   ORDER BY n.creado_en DESC
+   LIMIT $6 OFFSET $7
+
+contarCorreos: |
+  SELECT count(*)::int AS total
+    FROM notificacion_correo n
+   WHERE ($1::varchar IS NULL OR n.tipo = $1)
+     AND ($2::varchar IS NULL OR n.estado = $2)
+     AND ($3::uuid IS NULL OR n.periodo_id = $3)
+     AND ($4::uuid IS NULL OR n.persona_id = $4)
+     AND ($5::varchar IS NULL OR n.destinatario ILIKE '%' || $5 || '%'
+          OR n.asunto ILIKE '%' || $5 || '%')
+
+resumenCorreos: |
+  SELECT estado, count(*)::int AS total
+    FROM notificacion_correo
+   GROUP BY estado
+
+resumenCorreosPorPeriodo: |
+  SELECT periodo_id, estado, count(*)::int AS total
+    FROM notificacion_correo
+   WHERE periodo_id IS NOT NULL
+   GROUP BY periodo_id, estado
+
+findCorreoPorId: |
+  SELECT id, tipo, estado, referencia_id, destinatario, asunto, intentos
+    FROM notificacion_correo
+   WHERE id = $1
+
+reenviarCorreo: |
+  UPDATE notificacion_correo
+     SET estado = 'PENDIENTE',
+         intentos = 0,
+         ultimo_error = NULL,
+         proximo_intento = NULL,
+         proveedor = NULL
+   WHERE id = $1
+     AND estado IN ('FALLIDO', 'ENVIADO')
+  RETURNING id, estado, destinatario, asunto
+
+findPersonaParaCorreo: |
+  SELECT id, email, primer_nombre, primer_apellido, estado
+    FROM persona
+   WHERE id = $1
+
+actualizarEmailPersona: |
+  UPDATE persona
+     SET email = $2, updated_at = NOW()
+   WHERE id = $1
+  RETURNING id, email, primer_nombre, primer_apellido
+
+findDespidoParaCorreo: |
+  SELECT d.id, d.persona_id, d.motivo, d.fecha_despido, d.descripcion,
+         p.email, p.primer_nombre, p.primer_apellido
+    FROM despido d
+    JOIN persona p ON p.id = d.persona_id
+   WHERE d.id = $1
