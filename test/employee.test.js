@@ -222,9 +222,9 @@ test("despedir encola un correo formal con motivo, fecha y descripción", async 
   assert.equal(correo.tipo, "DESPIDO");
   assert.equal(correo.destinatario, "luis@ejemplo.test");
   assert.equal(correo.referenciaId, DESPIDO_ID);
-  assert.match(correo.asunto, /Notificación de despido — Luis Gómez/);
-  assert.match(correo.cuerpo, /RENUNCIA/);
-  assert.match(correo.cuerpo, /2026-11-18/);
+  assert.match(correo.asunto, /Notificación de culminación laboral/);
+  assert.match(correo.cuerpo, /por motivo de Renuncia voluntaria/);
+  assert.match(correo.cuerpo, /18\/11\/2026/);
   assert.match(correo.cuerpo, /Renuncia voluntaria/);
   assert.ok(!correo.cuerpo.includes("ana@ejemplo.test"));
 });
@@ -301,7 +301,7 @@ test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", as
   );
   assert.match(avisos[0].cuerpo, /Estimado\/a Ana Díaz/);
   assert.match(avisos[0].cuerpo, /Luis Gómez/);
-  assert.match(avisos[0].cuerpo, /DESPIDO_JUSTIFICADO/);
+  assert.match(avisos[0].cuerpo, /Despido justificado/);
   assert.match(avisos[0].cuerpo, /Entregar credenciales/);
   assert.ok(!avisos[0].cuerpo.includes("ana@ejemplo.test"));
 });

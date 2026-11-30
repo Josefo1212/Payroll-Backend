@@ -858,6 +858,15 @@ se agrega una nueva que la reemplaza.
   `proximo_intento` para que el worker no escaneé toda la cola. Motivo: sin la
   traducción el filtro del front no encontraba los correos de recuperación, y
   sin `AVISO` el filtro era directamente inválido.
+- **Los correos se redactan para personas, no para el código.** Las plantillas
+  traducen `motivo` y `metodo_pago` a texto legible, convierten las fechas ISO
+  a `dd/mm/aaaa` y el monto al formato `es-VE`; el asunto de la baja laboral
+  pasa a `Notificación de culminación laboral`. La vista previa del front usa
+  la misma plantilla, así que ve exactamente lo que se encola. En los avisos
+  colectivos `nombre` es el destinatario y `empleado` quien se va: usar el
+  primero para el segundo diría al equipo que el receptor fue despedido.
+  Motivo: `RENUNCIA` y `2026-11-18` son códigos de BD, no un mensaje para
+  alguien que no conoce el esquema.
 
 ### 2026-11-22
 

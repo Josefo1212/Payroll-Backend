@@ -724,3 +724,43 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
   nuevo de Neon, recargar permisos o reiniciar, configurar SMTP como secretos
   y mergear `aviso-colectivo-opt-in`. Sin ese merge el aviso colectivo sigue
   siendo por defecto.
+
+## 2026-11-29 (cierre) — redacción y verificación real
+
+- **Comparación exhaustiva de ramas.** Se comparó `backup/cambios-usuario~1`
+  contra `origin/master`. No faltaba ninguna capability funcional para
+  sesión/perfiles ni para SMTP: el `master` del socio ya tiene el menú por
+  perfil activo, los permisos anónimos y el adaptador `nodemailer` para Gmail.
+  No se portaron el default de `enviarCorreo = false`, el `reenviar`
+  restrictivo, el PDF armado al encolar ni el worker antiguo: en todos esos
+  puntos `master` es superset.
+- **Redacción de correos portada.** `PlantillaCorreoService` convierte los
+  códigos del negocio en texto legible (`RENUNCIA` → “Renuncia voluntaria”,
+  `TRANSFERENCIA` → “Transferencia bancaria”), las fechas ISO a `dd/mm/aaaa` y
+  el monto a `es-VE`. La baja laboral usa el asunto
+  `Notificación de culminación laboral` y un cierre de agradecimiento; el
+  cuerpo y el HTML se escapan antes de interpolarlos, también en el asunto.
+  Se conservan `AVISO_DESPIDO`/`AVISO_PAGO` para los avisos opt-in, sin
+  ofrecerlos en `listar()`. La vista previa del front sale de la misma
+  plantilla. `pnpm test` **350/350** (dos pruebas nuevas de redacción y
+  avisos, más los ajustes de asunto/fecha en las pruebas existentes).
+- **Error evitado en el aviso colectivo.** `Employee.despedir` sobreescribe
+  `nombre` con el destinatario; la plantilla debe usar `empleado` para decir
+  quién se fue. Con el primer campo se habría informado a cada persona que
+  ella misma había sido despedida. Queda cubierto por una prueba.
+- **SMTP real verificado sobre este código.** Con la configuración del `.env`
+  (`smtp.gmail.com:587`, `SMTP_SECURE=false`, remitente
+  `bermudezmariagabriela5@gmail.com`), una llamada directa al servicio envió
+  un mensaje de prueba que Gmail aceptó con
+  `Message-ID <f1e20155-d153-985e-5642-816bfbd72c58@gmail.com>`.
+  `Payroll/Correo.enviarPrueba` por `/execute` responde `403` en desarrollo
+  porque la BD no tiene aún las migraciones 023/024 que siembran ese método y
+  su permiso; no indica un fallo del adaptador SMTP.
+- **E2E de privacidad en el despido.** Con una persona desechable y sin mandar
+  la bandera de aviso colectivo, `Employee.despedir` dejó exactamente **una**
+  fila en `notificacion_correo`, de tipo `DESPIDO` y dirigida a la persona;
+  `avisoColectivo` quedó `{ destinatarios: 0, encolados: 0, omitidos: 0 }`.
+  La limpieza borró al usuario, la persona, el contrato y el correo.
+- **Sin tocar el trabajo ajeno.** Los archivos sin commitear del usuario y el
+  commit del front `39c6ce3` se dejaron intactos. El push del front sigue
+  bloqueado por permisos del remoto.

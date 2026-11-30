@@ -183,8 +183,8 @@ test("pagar encola un correo con referencias y omite los que no tienen email", a
   assert.equal(primero.referenciaId, RECIBO_1);
   assert.match(primero.cuerpo, /Luis Gómez/);
   assert.match(primero.cuerpo, /Quincena 2 de noviembre 2026/);
-  assert.match(primero.cuerpo, /2026-12-01/);
-  assert.match(primero.cuerpo, /1,465\.11|1465\.11/);
+  assert.match(primero.cuerpo, /01\/12\/2026/);
+  assert.match(primero.cuerpo, /1\.465,11/);
   assert.match(primero.cuerpo, /Transferencia/);
   // El PDF se genera al enviar: la outbox guarda solo la referencia al recibo.
   assert.equal(primero.adjuntoNombre, null);
@@ -270,9 +270,9 @@ test("pagar avisa a todos los empleados activos y a RRHH sin montos", async () =
   );
   assert.match(avisos[0].cuerpo, /Estimado\/a Luis Gómez/);
   assert.match(avisos[0].cuerpo, /Quincena 2 de noviembre 2026/);
-  assert.match(avisos[0].cuerpo, /2026-12-01/);
-  assert.ok(!avisos[0].cuerpo.includes("1,465.11"));
-  assert.ok(!avisos[0].cuerpo.includes("980.00"));
+  assert.match(avisos[0].cuerpo, /01\/12\/2026/);
+  assert.ok(!avisos[0].cuerpo.includes("1.465,11"));
+  assert.ok(!avisos[0].cuerpo.includes("980,00"));
 });
 
 test("pagar no avisa a todos los empleados por defecto", async () => {

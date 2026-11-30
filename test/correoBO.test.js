@@ -239,7 +239,7 @@ test("enviarCorreoDespido usa el despido como referencia y no duplica el aviso",
   const db = crearDb();
   const resultado = await crearBo(db).enviarCorreoDespido(ID, "Entregar credenciales");
   assert.equal(resultado.destinatario, "luis@ejemplo.test");
-  assert.match(resultado.asunto, /Notificación de despido/);
+  assert.match(resultado.asunto, /Notificación de culminación laboral/);
   const insercion = db.llamadas.find((llamada) =>
     llamada.texto.includes("INSERT INTO notificacion_correo"),
   );

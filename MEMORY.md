@@ -105,3 +105,19 @@ algo en regla permanente, se mueve a su documento y se quita de este archivo.
   para ambos filtros. Falta aplicar 022→025 en Neon, recargar permisos y
   mergear la rama: sin el merge el aviso colectivo sigue siendo por defecto.
   Los commits propios anteriores están en `backup/cambios-usuario`.
+- **Redacción de correos portada de la rama antigua (2026-11-29):** las
+  plantillas traducen motivos y métodos de pago, fechas `dd/mm/aaaa` y montos
+  `es-VE`; el despido usa el asunto `Notificación de culminación laboral`.
+  Los avisos colectivos distinguen al destinatario del empleado despedido.
+  `pnpm test` **350/350**.
+- **Verificación SMTP real (2026-11-29):** llamada directa al servicio con la
+  configuración del `.env`: Gmail aceptó el mensaje y devolvió
+  `Message-ID <f1e20155-d153-985e-5642-816bfbd72c58@gmail.com>`;
+  `estado` = `smtp`/`configurado: true`. `enviarPrueba` por `/execute` da `403`
+  porque la BD de desarrollo aún no tiene las migraciones 023/024 (método sin
+  permiso); no es un fallo del envío.
+- **E2E de un solo correo (2026-11-29):** persona desechable despedida sin
+  bandera → exactamente una fila `DESPIDO` en la outbox, dirigida a esa
+  persona, y `avisoColectivo` en ceros. Datos limpiados y verificados.
+- **El front queda pendiente:** commit local `39c6ce3` sin subir (push 403 y
+  SSH sin clave). No se tocó el trabajo sin commitear del usuario.
