@@ -1,5 +1,5 @@
 // ==========================================
-// SISTEMA DE NÓMINA — MODELO DE DATOS v15 (36 tablas)
+// SISTEMA DE NÓMINA — MODELO DE DATOS v16 (36 tablas)
 // Regla: tablas transaccionales -> UUID; tablas maestras -> serial (int)
 // v8: se agrega refresh_token (sesiones JWT con rotación)
 // v10: se agrega la pre-nómina (pre_nomina, pre_nomina_recibo,
@@ -12,6 +12,8 @@
 //      y deduplicación por referencia (migración 022)
 // v15: trazabilidad de la cola (referencia_tipo, periodo_id, persona_id,
 //      proximo_intento, creado_por) para el centro de correos (migración 023)
+// v16: AVISO en tipo_notificación e índice parcial de reclamo de pendientes
+//      (migración 026)
 //
 // Seguridad:
 //   persona > usuario > usuario_perfil < Perfil
@@ -163,11 +165,13 @@ Enum estado_notificacion {
   FALLIDO
 }
 
-// Tipo de notificación; crece cuando se agreguen los recibos por correo
+// Tipo de notificación. El front filtra RECUPERACION, que el BO traduce a
+// RECUPERACION_CLAVE (valor real del enum).
 Enum tipo_notificacion {
   RECUPERACION_CLAVE
   RECIBO_PAGO
   DESPIDO
+  AVISO
 }
 
 // ------------------------------------------
@@ -306,6 +310,7 @@ Table notificacion_correo {
 
   indexes {
     (estado, creado_en) [name: 'idx_notificacion_correo_estado']
+    (proximo_intento) [name: 'idx_notificacion_correo_proximo', note: 'Parcial donde estado = PENDIENTE; lo usa el worker para reclamar']
     (periodo_id, estado, creado_en) [name: 'idx_notificacion_correo_periodo']
     (persona_id, creado_en) [name: 'idx_notificacion_correo_persona']
     (tipo, referencia_id, destinatario) [name: 'idx_notificacion_correo_referencia', note: 'Único parcial donde referencia_id no es nulo']

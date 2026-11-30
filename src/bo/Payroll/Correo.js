@@ -14,7 +14,15 @@ import {
 } from "../../services/NotificacionService.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TIPOS = new Set(["RECIBO_PAGO", "DESPIDO", "RECUPERACION"]);
+const TIPOS = new Set([
+  "RECUPERACION_CLAVE",
+  // El front expone RECUPERACION; el enum de la BD dice RECUPERACION_CLAVE.
+  "RECUPERACION",
+  "RECIBO_PAGO",
+  "DESPIDO",
+  "AVISO",
+]);
+const TIPOS_SALIDA = { RECUPERACION_CLAVE: "RECUPERACION" };
 const ESTADOS = new Set(["PENDIENTE", "ENVIANDO", "ENVIADO", "FALLIDO"]);
 const REFERENCIAS = new Set(["RECIBO", "RECIBO_PAGO", "DESPIDO"]);
 const METODOS_PAGO_TEXTO = {
@@ -85,14 +93,19 @@ class Correo {
       throw new ErrorNegocio("offset debe ser un entero mayor o igual a 0.", 400);
     }
     const texto = String(busqueda ?? "").trim().slice(0, 120) || null;
-    const params = [tipo, estado, periodoId, personaId, texto, limiteEntero, offsetEntero];
+    const tipoBD = tipo === "RECUPERACION" ? "RECUPERACION_CLAVE" : tipo;
+    const params = [tipoBD, estado, periodoId, personaId, texto, limiteEntero, offsetEntero];
 
     const [{ rows: correos }, { rows: conteo }] = await Promise.all([
       this.db.query(queries.listarCorreos, params),
       this.db.query(queries.contarCorreos, params.slice(0, 5)),
     ]);
     return {
-      correos,
+      correos: correos.map((fila) => ({
+        ...fila,
+        tipo: TIPOS_SALIDA[fila.tipo] ?? fila.tipo,
+        intentos: Number(fila.intentos ?? 0),
+      })),
       total: Number(conteo[0]?.total ?? 0),
       limite: limiteEntero,
       offset: offsetEntero,

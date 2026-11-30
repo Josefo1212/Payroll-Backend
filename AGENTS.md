@@ -850,6 +850,14 @@ se agrega una nueva que la reemplaza.
   resto del personal cuando el llamador manda `enviarAvisoColectivo: true`.
   Motivo: un despido o el detalle de la nómina ajena no deben divulgarse por
   defecto; el front no manda esa bandera. Las pruebas cubren ambos caminos.
+- **El contrato del centro de correos usa los valores que espera el front.**
+  `listar` acepta `RECUPERACION` y lo traduce al valor real del enum
+  `RECUPERACION_CLAVE`, y devuelve el nombre del front; además acepta `AVISO`
+  para los avisos colectivos (migración 026, fuera de `BEGIN` como las demás
+  `ALTER TYPE`). La misma migración crea el índice parcial de
+  `proximo_intento` para que el worker no escaneé toda la cola. Motivo: sin la
+  traducción el filtro del front no encontraba los correos de recuperación, y
+  sin `AVISO` el filtro era directamente inválido.
 
 ### 2026-11-22
 

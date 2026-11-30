@@ -155,9 +155,41 @@ test("listar valida los filtros y devuelve total", async () => {
   );
 });
 
+test("listar traduce RECUPERACION al enum de la BD y normaliza la salida", async () => {
+  const llamadas = [];
+  const db = {
+    llamadas,
+    query: async (texto, params = []) => {
+      llamadas.push({ texto, params });
+      if (texto === queries.listarCorreos) {
+        return {
+          rows: [{ id: CORREO, tipo: "RECUPERACION_CLAVE", intentos: "2" }],
+        };
+      }
+      if (texto === queries.contarCorreos) {
+        return { rows: [{ total: 1 }] };
+      }
+      throw new Error(`Consulta no simulada: ${texto}`);
+    },
+  };
+
+  const resultado = await crearBo(db).listar({ tipo: "RECUPERACION" });
+  assert.equal(llamadas[0].params[0], "RECUPERACION_CLAVE");
+  assert.equal(resultado.correos[0].tipo, "RECUPERACION");
+  assert.equal(resultado.correos[0].intentos, 2);
+});
+
+test("listar acepta AVISO y lo conserva", async () => {
+  const db = crearDb();
+  await crearBo(db).listar({ tipo: "AVISO" });
+  assert.equal(db.llamadas[0].params[0], "AVISO");
+});
+
 test("estado no expone secretos", async () => {
   const estado = await crearBo(crearDb()).estado();
   assert.ok("proveedor" in estado);
+  assert.equal(typeof estado.workerActivo, "boolean");
+  assert.ok("remitente" in estado);
   assert.equal(JSON.stringify(estado).includes("CORREO_API_KEY"), false);
 });
 
