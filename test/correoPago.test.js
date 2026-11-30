@@ -242,6 +242,9 @@ test("pagar avisa a todos los empleados activos y a RRHH sin montos", async () =
     PERIODO_ID,
     "2026-12-01",
     "TRANSFERENCIA",
+    null,
+    null,
+    { enviarAvisoColectivo: true },
   );
 
   assert.deepEqual(resultado.avisoColectivo, {
@@ -270,6 +273,46 @@ test("pagar avisa a todos los empleados activos y a RRHH sin montos", async () =
   assert.match(avisos[0].cuerpo, /2026-12-01/);
   assert.ok(!avisos[0].cuerpo.includes("1,465.11"));
   assert.ok(!avisos[0].cuerpo.includes("980.00"));
+});
+
+test("pagar no avisa a todos los empleados por defecto", async () => {
+  const db = crearDb({
+    destinatarios: [
+      {
+        persona_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        email: "luis@ejemplo.test",
+        primer_nombre: "Luis",
+        primer_apellido: "Gómez",
+        es_gestor: false,
+      },
+      {
+        persona_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        email: "rrhh@ejemplo.test",
+        primer_nombre: "Rosa",
+        primer_apellido: "Vargas",
+        es_gestor: true,
+      },
+    ],
+  });
+  const resultado = await crearPeriodo(db).pagar(
+    PERIODO_ID,
+    "2026-12-01",
+    "TRANSFERENCIA",
+  );
+
+  assert.deepEqual(resultado.avisoColectivo, {
+    destinatarios: 0,
+    encolados: 0,
+    omitidos: 0,
+  });
+  assert.equal(db.notificaciones.length, 2);
+  assert.deepEqual(
+    db.notificaciones.map((correo) => correo.destinatario),
+    ["luis@ejemplo.test", "ana@ejemplo.test"],
+  );
+  assert.ok(
+    db.notificaciones.every((correo) => correo.referenciaTipo === "RECIBO"),
+  );
 });
 
 test("pagar con enviarCorreos=false no encola y devuelve sinCorreo", async () => {

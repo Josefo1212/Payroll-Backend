@@ -109,8 +109,10 @@ export class Employee {
   ) {
     const id = this.#exigirPersonaId(personaId);
     const enviarCorreo = opciones?.enviarCorreo !== false;
+    // El aviso al resto del personal es opt-in: despedir a alguien no
+    // autoriza a divulgarlo a los demás empleados por defecto.
     const enviarAvisoColectivo =
-      enviarCorreo && opciones?.enviarAvisoColectivo !== false;
+      enviarCorreo && opciones?.enviarAvisoColectivo === true;
     const emailDestino =
       opciones?.emailDestino == null || opciones.emailDestino === ""
         ? null

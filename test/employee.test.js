@@ -277,6 +277,7 @@ test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", as
     "DESPIDO_JUSTIFICADO",
     "2026-11-18",
     "Entregar credenciales",
+    { enviarAvisoColectivo: true },
   );
 
   assert.deepEqual(resultado.avisoColectivo, {
@@ -303,6 +304,43 @@ test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", as
   assert.match(avisos[0].cuerpo, /DESPIDO_JUSTIFICADO/);
   assert.match(avisos[0].cuerpo, /Entregar credenciales/);
   assert.ok(!avisos[0].cuerpo.includes("ana@ejemplo.test"));
+});
+
+test("despedir no avisa al resto del personal por defecto", async () => {
+  const db = crearDb({
+    destinatarios: [
+      {
+        persona_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        email: "ana@ejemplo.test",
+        primer_nombre: "Ana",
+        primer_apellido: "Díaz",
+        es_gestor: false,
+      },
+      {
+        persona_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        email: "rrhh@ejemplo.test",
+        primer_nombre: "Rosa",
+        primer_apellido: "Vargas",
+        es_gestor: true,
+      },
+    ],
+  });
+  const resultado = await crearEmployee(db).despedir(
+    PERSONA_ID,
+    "RENUNCIA",
+    "2026-11-18",
+  );
+
+  assert.deepEqual(resultado.avisoColectivo, {
+    destinatarios: 0,
+    encolados: 0,
+    omitidos: 0,
+  });
+  assert.equal(db.notificaciones.length, 1);
+  assert.deepEqual(
+    db.notificaciones.map((correo) => correo.destinatario),
+    ["luis@ejemplo.test"],
+  );
 });
 
 test("despedir sin email completa el despido sin encolar correo", async () => {

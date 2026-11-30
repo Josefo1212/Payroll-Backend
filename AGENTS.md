@@ -845,6 +845,11 @@ se agrega una nueva que la reemplaza.
   campo. El front no interpreta mensajes de texto para resaltar el input; el
   error 409 incorpora el mismo objeto en `detalles` mediante un tercer
   argumento opcional de `ErrorNegocio`.
+- **El aviso colectivo es opt-in.** `Employee.despedir` y `Period.pagar`
+  encolan el correo individual de siempre, pero solo publican el aviso al
+  resto del personal cuando el llamador manda `enviarAvisoColectivo: true`.
+  Motivo: un despido o el detalle de la nómina ajena no deben divulgarse por
+  defecto; el front no manda esa bandera. Las pruebas cubren ambos caminos.
 
 ### 2026-11-22
 

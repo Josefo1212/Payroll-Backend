@@ -179,8 +179,10 @@ export class Period {
     opciones = {},
   ) {
     const enviarCorreos = opciones?.enviarCorreos !== false;
+    // Pagar la nómina no publica el total ni la lista de pagos a toda la
+    // plantilla: el aviso colectivo solo se encola si se pide explícitamente.
     const enviarAvisoColectivo =
-      enviarCorreos && opciones?.enviarAvisoColectivo !== false;
+      enviarCorreos && opciones?.enviarAvisoColectivo === true;
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
       throw new ErrorNegocio("Debes iniciar sesión.", 401);
