@@ -693,3 +693,34 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
   desechables; 0 tokens huérfanos.
 - **Pendiente.** La pantalla del front y el proveedor de correo quedan para
   otra tarea. Falta refrescar el grafo `graphify`.
+
+## 2026-11-29 — correos sobre el `master` del socio
+
+- **Base limpia.** Se descartó la rama anterior propia y `master` quedó en
+  `4d4db59` (`origin/master` de `Josefo1212/Payroll-Backend`). Los commits
+  propios quedan solo en la rama local `backup/cambios-usuario`; la rama
+  remota antigua se borró. Los archivos sin commitear del usuario se
+  conservaron, incluidos sus comentarios en `src/security/Security.js`.
+- **Aviso colectivo opt-in (rama `aviso-colectivo-opt-in`, `5f3452f`).**
+  `Employee.despedir` y `Period.pagar` siguen encolando el correo individual,
+  pero el aviso al resto del personal solo se encola si el llamador manda
+  `enviarAvisoColectivo: true`. El front no manda esa bandera: despedir a
+  alguien no divulga el motivo ni el detalle de la nómina ajena. Pruebas
+  nuevas para el camino por defecto y para el opt-in; `pnpm test` 348/348.
+- **Contrato del centro de correos (`1e8cf9d`).** `Payroll/Correo.listar`
+  acepta `RECUPERACION` y lo traduce al valor real del enum
+  `RECUPERACION_CLAVE`, devuelve el nombre esperado por el front, acepta
+  `AVISO` y convierte `intentos` a número. `db/schema.dbml` pasa a v16.
+- **Migración `025_correos_aviso_reclamo.sql`.** Agrega `AVISO` al enum
+  (`ALTER TYPE` fuera de `BEGIN`, como en 022/023) y crea el índice parcial
+  `idx_notificacion_correo_proximo` para el reclamo de pendientes. La DDL se
+  verificó con un `ROLLBACK` sobre la BD de desarrollo: el enum vivo aún no
+  tiene `AVISO`, así que la migración sigue sin aplicar. Se numeró 025 porque
+  la serie del socio llega hasta 024.
+- **Verificación real.** `GET /api/execute` con `Payroll/Correo.listar`
+  responde `200` para `RECUPERACION` y `AVISO` contra la BD de desarrollo;
+  `estado` devuelve `proveedor: smtp`, `configurado: true`, `workerActivo: true`.
+- **Pendiente para el socio:** aplicar 022 → 023 → 024 → 025 en un branch
+  nuevo de Neon, recargar permisos o reiniciar, configurar SMTP como secretos
+  y mergear `aviso-colectivo-opt-in`. Sin ese merge el aviso colectivo sigue
+  siendo por defecto.

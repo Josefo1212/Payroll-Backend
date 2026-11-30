@@ -13,7 +13,7 @@
 // v15: trazabilidad de la cola (referencia_tipo, periodo_id, persona_id,
 //      proximo_intento, creado_por) para el centro de correos (migración 023)
 // v16: AVISO en tipo_notificación e índice parcial de reclamo de pendientes
-//      (migración 026)
+//      (migración 025)
 //
 // Seguridad:
 //   persona > usuario > usuario_perfil < Perfil

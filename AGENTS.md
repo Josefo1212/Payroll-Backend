@@ -853,7 +853,7 @@ se agrega una nueva que la reemplaza.
 - **El contrato del centro de correos usa los valores que espera el front.**
   `listar` acepta `RECUPERACION` y lo traduce al valor real del enum
   `RECUPERACION_CLAVE`, y devuelve el nombre del front; además acepta `AVISO`
-  para los avisos colectivos (migración 026, fuera de `BEGIN` como las demás
+  para los avisos colectivos (migración 025, fuera de `BEGIN` como las demás
   `ALTER TYPE`). La misma migración crea el índice parcial de
   `proximo_intento` para que el worker no escaneé toda la cola. Motivo: sin la
   traducción el filtro del front no encontraba los correos de recuperación, y
