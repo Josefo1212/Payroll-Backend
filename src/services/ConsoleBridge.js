@@ -51,6 +51,8 @@ const instalarPuenteConsola = ({ registro = logger, consola = console } = {}) =>
       original.apply(consola, argumentos);
       const [primero, ...resto] = argumentos;
       const mensaje = typeof primero === "string" ? primero : "";
+      const esAvisoDeNode =
+        metodo === "error" && /^\(node:\d+\) Warning:/.test(mensaje);
       const detalle =
         typeof primero === "string"
           ? resto.length === 0
@@ -62,7 +64,12 @@ const instalarPuenteConsola = ({ registro = logger, consola = console } = {}) =>
             ? null
             : argumentos;
 
-      void registro.registrar(nivel, moduloDesdeStack(), mensaje, detalle);
+      void registro.registrar(
+        esAvisoDeNode ? "WARN" : nivel,
+        moduloDesdeStack(),
+        mensaje,
+        detalle,
+      );
     };
   }
 

@@ -22,7 +22,7 @@ test("el logger crea el archivo y escribe fecha, nivel, módulo y mensaje", asyn
     const contenido = await readFile(archivo, "utf8");
     assert.equal(
       contenido,
-      "2026-11-30T18:05:09.123Z|INFO|Server|Servidor iniciado|\n",
+      "2026-11-30T18:05:09.123Z|info|Server|Servidor iniciado\n",
     );
   } finally {
     await rm(directorio, { recursive: true, force: true });
@@ -38,11 +38,13 @@ test("registra warn y error con el detalle en el último campo", async () => {
 
     const lineas = (await readFile(archivo, "utf8")).trim().split("\n");
     assert.equal(lineas.length, 2);
-    assert.match(lineas[0], /^[\dT:.Z-]+\|WARN\|Payroll\|Período sin horas\|/);
-    assert.match(lineas[0], /periodoId: 7/);
+    assert.match(
+      lineas[0],
+      /^[\dT:.Z-]+\|warn\|Payroll\|Período sin horas: \{ periodoId: 7 \}$/,
+    );
     assert.match(
       lineas[1],
-      /^[\dT:.Z-]+\|ERROR\|BD\|Consulta fallida\|Error: sin conexión$/,
+      /^[\dT:.Z-]+\|error\|BD\|Consulta fallida: Error: sin conexión$/,
     );
   } finally {
     await rm(directorio, { recursive: true, force: true });
@@ -57,7 +59,7 @@ test("un mensaje con saltos de línea no rompe el formato de una línea por log"
 
     const contenido = await readFile(archivo, "utf8");
     assert.equal(contenido.split("\n").length, 2);
-    assert.match(contenido, /Login fallido\|\n$/);
+    assert.match(contenido, /Login fallido\n$/);
   } finally {
     await rm(directorio, { recursive: true, force: true });
   }
@@ -81,7 +83,7 @@ test("crea la carpeta Logs aunque no exista", async () => {
     await registro.vaciar();
 
     const contenido = await readFile(archivo, "utf8");
-    assert.match(contenido, /\|INFO\|Server\|Archivo creado\|\n$/);
+    assert.match(contenido, /\|info\|Server\|Archivo creado\n$/);
   } finally {
     await rm(directorio, { recursive: true, force: true });
   }

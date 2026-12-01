@@ -28,31 +28,64 @@ test("consola.log, warn y error se guardan con nivel y módulo", async () => {
   try {
     consola.log("Servidor iniciado en el puerto", 3000);
     consola.warn("Período sin horas", { periodoId: 7 });
+    consola.log({ estado: "activo" });
     consola.error("No se pudo escribir", new Error("sin conexión"));
     await registro.vaciar();
 
     const lineas = (await readFile(archivo, "utf8")).trim().split("\n");
-    assert.equal(lineas.length, 3);
+    assert.equal(lineas.length, 4);
     assert.match(
       lineas[0],
-      /^2026-11-30T19:10:00\.000Z\|INFO\|consolaBridge\.test\.js\|Servidor iniciado en el puerto\|3000$/,
+      /^2026-11-30T19:10:00\.000Z\|info\|consolaBridge\.test\.js\|Servidor iniciado en el puerto: 3000$/,
     );
     assert.match(
       lineas[1],
-      /^2026-11-30T19:10:00\.000Z\|WARN\|consolaBridge\.test\.js\|Período sin horas\|\{ periodoId: 7 \}$/,
+      /^2026-11-30T19:10:00\.000Z\|warn\|consolaBridge\.test\.js\|Período sin horas: \{ periodoId: 7 \}$/,
     );
     assert.match(
       lineas[2],
-      /^2026-11-30T19:10:00\.000Z\|ERROR\|consolaBridge\.test\.js\|No se pudo escribir\|Error: sin conexión$/,
+      /^2026-11-30T19:10:00\.000Z\|info\|consolaBridge\.test\.js\|\[ \{ estado: 'activo' \} \]$/,
     );
-    assert.equal(salidas.length, 3);
+    assert.match(
+      lineas[3],
+      /^2026-11-30T19:10:00\.000Z\|error\|consolaBridge\.test\.js\|No se pudo escribir: Error: sin conexión$/,
+    );
+    assert.equal(salidas.length, 4);
   } finally {
     restaurarPuenteConsola();
     await rm(directorio, { recursive: true, force: true });
   }
 });
 
-test("los cinco campos del log se separan con | y se escapan los pipes internos", async () => {
+test("los avisos emitidos por Node se registran como warn", async () => {
+  const directorio = await mkdtemp(join(tmpdir(), "consola-warning-"));
+  const archivo = join(directorio, "SystemLogs.txt");
+  const registro = new Logger({ archivo, reloj: relojFijo });
+  const consola = {
+    log: () => {},
+    warn: () => {},
+    error: () => {},
+  };
+
+  restaurarPuenteConsola();
+  instalarPuenteConsola({ registro, consola });
+
+  try {
+    consola.error("(node:1234) Warning: configuración SSL");
+    await registro.vaciar();
+
+    const contenido = await readFile(archivo, "utf8");
+    assert.match(
+      contenido,
+      /^2026-11-30T19:10:00\.000Z\|warn\|consolaBridge\.test\.js\|\(node:1234\) Warning: configuración SSL\n$/,
+    );
+  } finally {
+    restaurarPuenteConsola();
+    await rm(directorio, { recursive: true, force: true });
+  }
+});
+
+test("los cuatro campos del log se separan con | y se escapan los pipes internos", async () => {
   const directorio = await mkdtemp(join(tmpdir(), "logger-formato-"));
   const archivo = join(directorio, "SystemLogs.txt");
   const registro = new Logger({ archivo, reloj: relojFijo });
@@ -64,8 +97,8 @@ test("los cinco campos del log se separan con | y se escapan los pipes internos"
 
     const lineas = (await readFile(archivo, "utf8")).trim().split("\n");
     assert.deepEqual(lineas, [
-      "2026-11-30T19:10:00.000Z|INFO|prueba.js|a \\| b|x\\\\y \\| z",
-      "2026-11-30T19:10:00.000Z|WARN|prueba.js|sin detalle|",
+      "2026-11-30T19:10:00.000Z|info|prueba.js|a \\| b: x\\\\y \\| z",
+      "2026-11-30T19:10:00.000Z|warn|prueba.js|sin detalle",
     ]);
   } finally {
     await rm(directorio, { recursive: true, force: true });

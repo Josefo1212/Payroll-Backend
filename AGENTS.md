@@ -845,6 +845,13 @@ o datos desechables), y ninguna prueba depende de otra.
 Registro de decisiones con su motivo. Las viejas no se editan: si una cambia,
 se agrega una nueva que la reemplaza.
 
+### 2026-12-01
+
+- **El log usa cuatro campos y niveles en minúscula.** Cada línea queda como
+  `fecha/hora|nivel|modulo|mensaje/detalle`; mensaje y detalle se combinan en
+  el último campo. Los avisos que Node imprime con `console.error` se
+  clasifican como `warn`, no `error`.
+
 ### 2026-11-30
 
 - **La consola se envuelve una sola vez, antes de cargar el resto del backend.**

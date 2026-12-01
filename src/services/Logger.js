@@ -13,9 +13,8 @@ const consolaSinEnvolver = {
   error: console.error.bind(console),
 };
 
-// Un registro ocupa una sola línea con cinco campos: fecha, nivel, módulo,
-// mensaje y detalle. El separador es |, así que un | dentro de un campo se
-// escapa como \| y una barra invertida se duplica para no perder el carácter.
+// Un registro ocupa una sola línea con cuatro campos: fecha, nivel, módulo y
+// mensaje/detalle. El separador es |, así que un | interno se escapa como \|.
 const campo = (valor) =>
   String(valor ?? "")
     .replace(/\\/g, "\\\\")
@@ -63,16 +62,18 @@ class Logger {
     }
 
     const fechaHora = this.#reloj().toISOString();
-    const linea =
-      [
-        fechaHora,
-        nivelNormalizado,
-        modulo,
-        mensaje,
-        textoDetalle(detalle),
-      ]
-        .map(campo)
-        .join("|") + "\n";
+    const detalleTexto = textoDetalle(detalle);
+    const mensajeCompleto = detalleTexto
+      ? mensaje
+        ? `${mensaje}: ${detalleTexto}`
+        : detalleTexto
+      : mensaje;
+    const linea = [
+      fechaHora,
+      nivelNormalizado.toLowerCase(),
+      modulo,
+      mensajeCompleto,
+    ].map(campo).join("|") + "\n";
 
     // Serializar las escrituras evita que dos logs concurrentes se mezclen.
     // Un fallo del archivo no puede tumbar la petición que se está atendiendo:
