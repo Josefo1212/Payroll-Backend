@@ -8,5 +8,8 @@ JOIN metodo m ON m.clase_id = c.id AND m.nombre = 'registrar'
 WHERE pf.nombre_perfil IN ('Superusuario', 'Administrador', 'RRHH')
 ON CONFLICT DO NOTHING;
 
--- Actualizar nombre de perfil si aún existe
-UPDATE perfil SET nombre_perfil = 'RRHH' WHERE nombre_perfil = 'GerenteRRHH';
+-- Actualizar nombre de perfil si aún existe. El guard evita violar el unique
+-- cuando el seed ya creó RRHH y queda una fila legada GerenteRRHH.
+UPDATE perfil SET nombre_perfil = 'RRHH'
+WHERE nombre_perfil = 'GerenteRRHH'
+  AND NOT EXISTS (SELECT 1 FROM perfil WHERE nombre_perfil = 'RRHH');

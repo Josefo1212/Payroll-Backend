@@ -1,0 +1,1270 @@
+================================================================================
+GUIA MAESTRA DE DEFENSA — SISTEMA DE NOMINA (Proyecto final Desarrollo Web 2)
+================================================================================
+
+Preparada para defensa oral exigente. Se lee de macro a micro: primero entiendes
+el todo, luego sabes indicar la linea exacta donde vive cada decision.
+
+REGLA DE ORO (la cumple TODO este documento):
+  Ninguna funcionalidad, regla de negocio ni mecanismo se menciona sin indicar
+  la RUTA EXACTA del archivo y el NOMBRE de la clase o funcion que lo ejecuta.
+  Formato usado: [ruta · Clase.metodo] o [ruta · nombreDeFuncion].
+  Si en la defensa dices una regla sin citar su sitio, el examinador puede
+  preguntar "¿y eso donde esta?". Aqui siempre vas a saber responderlo.
+
+Convencion de rutas: las que empiezan con "src/" o "db/" son relativas a la raiz
+de Payroll-Backend. Las del front son relativas a:
+  webFronted\proyecto-de-nomina-\frontend\src\
+
+Indice de las 8 secciones:
+  1. Vision macro
+  2. Mapa GPS (donde esta todo)
+  3. Objetos de negocio (BO) — corazon del sistema
+  4. Seguridad, login y servidor
+  5. Frontend y conexion
+  6. Desafios tecnicos (decisiones y puntos criticables)
+  7. Simulador de 3 cadenas de preguntas
+  8. Glosario antitrampas
+
+
+================================================================================
+SECCION 1 — VISION MACRO
+================================================================================
+
+1.1 QUE ES ESTE SISTEMA
+-----------------------
+Es un monolito de nomina venezolana: una sola aplicacion que autentica, administra
+seguridad, calcula sueldos y genera recibos. La moneda es unica (se quitaron
+Moneda y Tasa_cambio) [db/init.sql · esquema base v8] y las tasas legales viven
+en la base, nunca en el codigo [db/init.sql · tabla parametro_aporte_ley].
+Formas de pago: POR_HORA y SALARIO_FIJO [src/bo/Payroll/PayrollWriter.js ·
+PayrollWriter.construirLineas]. Frecuencias: SEMANAL, QUINCENAL, MENSUAL
+[src/bo/Payroll/Period.js · Period.crear].
+
+1.2 LA DECISION DE ARQUITECTURA MAS IMPORTANTE
+-----------------------------------------------
+NO es una API REST por entidad. No hay /personas, /recibos ni /periodos. Hay un
+unico sobre:
+
+  POST /api/execute  { subsystem, class, method, params }
+
+definido en [src/routes/routes.js · routes.post("/execute")] y resuelto por
+[src/security/Security.js · Security.executeMethod]. El nombre del archivo de
+ruta coincide con el del BO: el cliente elige subsystem/class/method y el
+servidor busca el archivo en disco y lo importa dinamicamente
+[src/security/Security.js · Security.refreshBo] y [src/security/Security.js ·
+Security.executeMethod].
+
+¿Por que? Porque es el patron que pide la materia: un solo punto de entrada
+donde se puede defender la seguridad completa. Si hubiera muchas rutas, habria
+que repetir la validacion en cada una.
+
+1.3 CAPAS (de afuera hacia adentro)
+-----------------------------------
+  Cliente React  ->  [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts · execute]
+  Express + middlewares  ->  [src/app.js · app]
+  Endpoint unico  ->  [src/routes/routes.js · routes.post("/execute")]
+  Seguridad (permiso + reflexion)  ->  [src/security/Security.js · Security.executeMethod]
+  Objetos de negocio  ->  [src/bo/<Subsistema>/<Clase>.js]
+  Componente unico de BD  ->  [src/database/Database.js · Database.query / Database.transaction]
+  PostgreSQL (Neon)  ->  [src/config/database.js · pool]
+
+Los BO son los UNICOS que tocan la BD: ninguna ruta lleva SQL
+[src/routes/authRoutes.js · authRoutes.post] solo delega en Session.login,
+Session.logout, Token.refresh y Session.getSession.
+
+1.4 EL FLUJO COMPLETO DE UNA PETICION /execute
+----------------------------------------------
+Orden no negociable, defendible linea por linea en [src/security/Security.js ·
+Security.executeMethod]:
+
+  1) Forma: subsystem, class y method deben cumplir /^[A-Za-z0-9]+$/ y params
+     debe ser arreglo; si no -> 400 [src/security/Security.js · esNombreValido].
+  2) Estado de sesion: si hay userID se consulta findSessionState y se
+     refrescan profiles/detallesPerfiles/debeCambiarClave desde la BD; si el
+     usuario ya no esta activo se destruye la sesion y responde 401
+     [src/security/Security.js · Security.executeMethod]. Si no hay sesion,
+     se intenta hidratar desde el access token [src/security/Security.js ·
+     Security.#hidratarDesdeAccess].
+  3) habilitacion publica: consulta a la lista blanca — Session/Session
+     {login,logout,sessionExist,getSession}, Security/Menu/getOptions y
+     Session/Recovery {solicitar,verificar,restablecer}
+     [src/security/Security.js · Security.executeMethod].
+  4) Autorizacion: para cada perfil de la sesion se prueba la llave
+     Subsistema_Clase_metodo_perfilId en el mapa en memoria
+     [src/security/Security.js · Security.getPermissionMethod] y
+     [src/services/PermissionKeyService.js · llaveMetodo]. Sin sesion y sin
+     permiso publico -> 401; con sesion pero sin permiso -> 403.
+  5) Guarda de cambio de clave: si debeCambiarClave, solo se permiten logout,
+     Recovery y Security/User/cambiarClave [src/security/Security.js ·
+     Security.executeMethod].
+  6) Reflexion: se busca la ruta en BoMap, se importa con import() y se guarda
+     en ClaseCache; si no existe -> 501 [src/security/Security.js ·
+     Security.executeMethod].
+  7) Defensa de la reflexion: method !== "constructor" y hasOwnProperty sobre
+     Clase.prototype y que sea function; si no -> 501
+     [src/security/Security.js · Security.executeMethod].
+  8) Ejecucion: new Clase(db, req) y objeto[method](...params); los
+     ErrorNegocio se traducen a su status, cualquier otro error se propaga
+     [src/security/Security.js · Security.executeMethod] y
+     [src/errors/ErrorNegocio.js · ErrorNegocio].
+
+Punto clave para defender: el permiso se valida ANTES de importar el archivo
+[src/security/Security.js · Security.executeMethod]. Invertir ese orden dejaria
+que un cliente no autorizado eligiera que modulo se carga.
+
+1.5 LOS MAPAS EN MEMORIA
+------------------------
+[src/security/Security.js · Security.loadPermission] consulta
+loadPermissionMethods y loadPermissionOptions [src/bo/Security/loader.js ·
+queries.yaml] y llena dos Map:
+  PermissionMethodMap -> llave [src/services/PermissionKeyService.js ·
+    llaveMetodo] = Subsistema_Clase_metodo_perfilId
+  PermissionOptionMap -> llave [src/services/PermissionKeyService.js ·
+    llaveOpcion] = Subsistema_opcion_perfilId
+Se cargan al arrancar [src/index.js · startServer] y se pueden recargar en
+caliente [src/bo/Security/Admin.js · Admin.reloadPermissions]. No se consulta
+la BD en cada peticion.
+
+1.6 BASE DE DATOS
+-----------------
+Esquema base [db/init.sql · v8, 27 tablas], cambios posteriores en migraciones
+numeradas [db/migrations/001_fix_registro.sql ... 021_permisos_recuperacion_rrhh.sql]
+y espejo completo [db/schema.dbml · v13, 36 tablas]. Grupos: identidad,
+estructura de seguridad (Subsistema/Clase/Metodo/Opcion), permisos, personal,
+ley, nomina, pre-nomina y prestamos [db/schema.dbml · modelo completo].
+El permiso ES la fila de permiso_metodo o permiso_opcion: no existe una tabla
+"Permiso" [db/init.sql · tablas permiso_metodo / permiso_opcion].
+
+1.7 DINERO
+----------
+Nunca float. Los DECIMAL llegan como texto desde node-pg y se operan con
+decimal.js [src/services/PayrollCalculator.js · payrollCalculator]. Redondeo
+ROUND_HALF_UP a 2 decimales [src/services/PayrollCalculator.js ·
+PayrollCalculator.redondear]. Base de calculo y tasa aplicada se guardan en cada
+linea para explicar el monto anos despues [src/bo/Payroll/PayrollWriter.js ·
+PayrollWriter.construirLineas].
+
+1.8 QUIEN ES QUIEN
+------------------
+Perfiles reales [db/seed-seguridad.sql · perfiles]: Superusuario, Administrador,
+RRHH, Empleado. En codigo aparece ademas GerenteRRHH en conjuntos de compatibilidad
+[src/bo/Payroll/_scope.js · PERFILES_GESTORES] y [src/bo/Security/User.js ·
+PERFILES_PRIVILEGIADOS]. El rol del front NO decide permisos: es solo comodidad
+visual [webFronted\proyecto-de-nomina-\frontend\src\utils\identity.ts ·
+profileToRole].
+
+
+================================================================================
+SECCION 2 — MAPA GPS (donde esta todo)
+================================================================================
+
+Regla de estudio: si te preguntan por X, salta directo a esta tabla.
+
+--------------------------------------------------------------------------------
+Que se pregunta                          Ruta exacta · Clase / funcion
+--------------------------------------------------------------------------------
+Arranque del servidor                    src/index.js · startServer
+Configuracion HTTP global                src/app.js · app
+CORS y origen permitido                  src/config/http.js · origenesPermitidos / esOrigenPermitido
+Defensa CSRF por origen                  src/middlewares/csrf.js · verificarOrigen
+Limite de fallos de login por IP         src/middlewares/rateLimit.js · crearLimiteDeFallos
+Secretos y tiempos de seguridad          src/config/security.js · MAX_INTENTOS_FALLIDOS / RECUPERACION_*
+Conexion a Neon                          src/config/database.js · pool
+Unico componente de BD                   src/database/Database.js · Database.query / Database.transaction
+Sesion persistida en PostgreSQL          src/database/SessionStore.js · PostgresSessionStore
+Endpoint unico                           src/routes/routes.js · routes.post("/execute")
+Rutas de autenticacion                   src/routes/authRoutes.js · authRoutes.post("/login"|"/logout"|"/refresh") / get("/me")
+Corazon de seguridad y reflexion         src/security/Security.js · Security.executeMethod
+Carga de permisos                        src/security/Security.js · Security.loadPermission
+Descubrimiento de BO en disco            src/security/Security.js · Security.refreshBo
+Llaves de los mapas                      src/services/PermissionKeyService.js · llaveMetodo / llaveOpcion
+Hashing y comparacion de clave           src/services/PasswordService.js · PasswordService.validar / hashear / verificar / verificarContraDummy
+Firma y verificacion JWT                 src/services/TokenService.js · TokenService.firmarAccess / verificarAccess
+Refresh opaco y cookies                  src/services/TokenService.js · TokenService.generarRefresh / hashToken / opcionesCookie / opcionesBorradoCookie
+Matematica de nomina                     src/services/PayrollCalculator.js · PayrollCalculator.*
+Calculo y escritura compartida           src/bo/Payroll/PayrollWriter.js · PayrollWriter.*
+PDF del recibo                           src/services/ReciboPdfService.js · ReciboPdfService.generar
+Topes de texto                           src/services/TextoService.js · TextoService.requerido / opcional
+Errores de negocio                       src/errors/ErrorNegocio.js · ErrorNegocio
+Traduccion de errores PostgreSQL         src/errors/pgErrors.js · traducirErrorPg
+Logs sin filtrar datos                   src/errors/logError.js · datosSegurosDeError
+Login / sesion / logout                  src/bo/Session/Session.js · Session.login / logout / getSession / sessionExist
+Rotacion de refresh                      src/bo/Session/Token.js · Token.refresh
+Recuperacion de clave                    src/bo/Session/Recovery.js · Recovery.solicitar / verificar / restablecer
+Menu del usuario                         src/bo/Security/Menu.js · Menu.getOptions
+Usuarios, registro y clave               src/bo/Security/User.js · User.registrar / establecerPerfilesUsuario / cambiarClave / listar*
+Administracion de seguridad              src/bo/Security/Admin.js · Admin.* (17 metodos)
+Perfiles y cargos                         src/bo/Payroll/Cargo.js · Cargo.actualizarValorHora / listarCargosTarifa
+Horas y extras                           src/bo/Payroll/Hours.js · Hours.registrar / registrarExtra / quitarExtra / eliminar / listar*
+Afiliaciones de ley                      src/bo/Payroll/Affiliation.js · Affiliation.registrar / listar / darDeBaja
+Conceptos y recurrentes                  src/bo/Payroll/Concept.js · Concept.listar / asignarRecurrente / quitarRecurrente / listarRecurrentes
+Novedades (bonos puntuales)              src/bo/Payroll/Novedad.js · Novedad.registrar / aprobar / rechazar / listarPorPeriodo
+Prestamos y cuotas                       src/bo/Payroll/Loan.js · Loan.crear / listar / saldos / anular / aprobar / rechazar / misPrestamos
+Periodos y totales                       src/bo/Payroll/Period.js · Period.crear / procesar / pagar / anular / listar / ver / resumen / listarConTotales
+Pre-nomina                               src/bo/Payroll/PreNomina.js · PreNomina.generar / ver / guardar / eliminar / confirmar
+Recibos y PDF                            src/bo/Payroll/Receipt.js · Receipt.ver / listarPorPeriodo / misRecibos / miDesglose / generarPdf
+Personas y despidos                      src/bo/Payroll/Employee.js · Employee.listar / ver / despedir / listarDespidos / listarMotivos
+Ambito del empleado                      src/bo/Payroll/_scope.js · esGestorNomina / usuarioIdDeSesion / personaIdDeSesion
+Consultas SQL de Session                 src/bo/Session/queries.yaml (loader src/bo/Session/loader.js)
+Consultas SQL de Security                src/bo/Security/queries.yaml (loader src/bo/Security/loader.js)
+Consultas SQL de Payroll                 src/bo/Payroll/queries.yaml (loader src/bo/Payroll/loader.js)
+Esquema base                             db/init.sql
+Migraciones                              db/migrations/001_fix_registro.sql ... 021_permisos_recuperacion_rrhh.sql
+Modelo completo                          db/schema.dbml
+Seeds                                    db/seed-seguridad.sql / seed-usuario-prueba.sql / seed-datos-prueba.sql
+Auditoria de seguridad                   docs/auditoria-seguridad.md
+Decisiones y errores aprendidos          AGENTS.md · seccion "Aprendizajes y errores a evitar"
+Cliente HTTP del front                   webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts · execute / requestJson / refreshSession
+Sesion en el front                       webFronted\proyecto-de-nomina-\frontend\src\store\sessionStore.ts · useSessionStore
+Menu en el front                         webFronted\proyecto-de-nomina-\frontend\src\store\menuStore.ts · useMenuStore.fetchMenu
+Rutas y guards                           webFronted\proyecto-de-nomina-\frontend\src\routes\AppRouter.tsx · AppRouter / ProtectedRoute / RoleRoute
+Contratos de nomina del front            webFronted\proyecto-de-nomina-\frontend\src\features\payroll\services\payrollService.ts · *Service
+Limpieza de entradas del front           webFronted\proyecto-de-nomina-\frontend\src\utils\sanitize.ts · sanitizeDecimalInput / parseMoneyToCents
+
+
+================================================================================
+SECCION 3 — OBJETOS DE NEGOCIO (BO): el corazon del sistema
+================================================================================
+
+Nota de forma: todos los metodos invocables por /execute estan en el PROTOTIPO
+de la clase (metodos normales, no flecha), porque la reflexion los busca con
+hasOwnProperty sobre Clase.prototype [src/security/Security.js ·
+Security.executeMethod]. Los metodos privados y auxiliares si son flecha.
+Los BO reciben (db, req) en el constructor y ahi pueden leer la sesion
+[src/security/Security.js · new Clase(this.db, req)].
+
+--------------------------------------------------------------------------------
+3.1 SUBSISTEMA SESSION
+--------------------------------------------------------------------------------
+
+[A] src/bo/Session/Session.js · Session
+  - sessionExist(): Boolean de req.session.userID [Session.sessionExist].
+  - getSession(): devuelve userID, userName, profiles (detalles), debeCambiarClave
+    [Session.getSession].
+  - login(username, password): si ya hay sesion devuelve la actual; si no,
+    autentica, resetea intentos, lee perfiles, exige al menos uno (403 si no),
+    crea la sesion y emite tokens [Session.login].
+  - #authenticate: valida que usuario y clave no esten vacios (400), busca el
+    usuario (findUserByUsername), cuenta inactivo (403) y bloqueado (423), y
+    compara con bcrypt; si falla incrementa intentos y lanza 401
+    [Session.#authenticate].
+  - #rechazar: llama verificarContraDummy y pausa aleatoria antes de lanzar el
+    error, para que un usuario inexistente tarde parecido a uno real
+    [Session.#rechazar] y [src/services/PasswordService.js ·
+    PasswordService.verificarContraDummy].
+  - #createSession: req.session.regenerate (anti session fixation), guarda
+    userID, userName, profiles (ids), detallesPerfiles y debeCambiarClave, y
+    hace session.save [Session.#createSession].
+  - #emitirTokens: firma access HS256 (15 min por defecto) y genera refresh
+    opaco de 32 bytes guardado solo como SHA-256 con familia nueva
+    [Session.#emitirTokens] y [src/services/TokenService.js ·
+    TokenService.firmarAccess / generarRefresh].
+  - logout(): revoca TODOS los tokens del usuario, destruye la sesion y borra
+    las cookies con opciones sin maxAge [Session.logout] y
+    [src/services/TokenService.js · TokenService.opcionesBorradoCookie].
+
+  Reglas de negocio defendibles:
+  * Bloqueo por cuenta: 5 fallos / 15 min por defecto, configurables
+    [src/config/security.js · MAX_INTENTOS_FALLIDOS / MINUTOS_BLOQUEO] y
+    [src/bo/Session/queries.yaml · registerFailedAttempt].
+  * Costo de hash bcrypt 12 y clave de 8 a 72 bytes con letra y numero
+    [src/services/PasswordService.js · COSTO_HASH / PasswordService.validar].
+  * Pausa aleatoria en fallo para no filtrar existencia de cuenta
+    [src/bo/Session/Session.js · pausaCredenciales].
+
+[B] src/bo/Session/Token.js · Token.refresh
+  Lee la cookie refresh, la hashea, busca la fila, y si esta revocada o
+  reemplazada revoca la FAMILIA COMPLETA (deteccion de robo)
+  [Token.refresh]. Verifica vencimiento, usuario activo y perfiles; dentro de
+  Database.transaction bloquea la fila con FOR UPDATE, inserta el nuevo token
+  de la misma familia y marca el viejo como reemplazado
+  [Token.refresh] y [src/database/Database.js · Database.transaction].
+  Solo en BD se guarda el hash [src/services/TokenService.js ·
+  TokenService.hashRefresh].
+
+[C] src/bo/Session/Recovery.js · Recovery
+  - solicitar(correo): normaliza correo, cuenta intentos por correo+IP ANTES de
+    buscar el usuario, responde siempre lo mismo si no existe/inactivo/sin
+    email, invalida recuperaciones anteriores, crea token de 32 bytes en
+    base64url (43 caracteres), guarda solo SHA-256 con TTL de 30 min y encola
+    el correo en notificacion_correo [Recovery.solicitar] y
+    [src/services/TokenService.js · TokenService.hashToken]. Pausa fija de
+    120 ms para cerrar el canal temporal [src/bo/Session/Recovery.js ·
+    pausaRespuesta].
+  - verificar(token): valida formato con /^[A-Za-z0-9_-]{43}$/ y comprueba
+    hash, activo, no usado y no vencido [Recovery.verificar].
+  - restablecer(token, nuevaClave): valida la clave, hashea, consume en
+    transaccion con bloqueo de fila, cambia el hash, invalida los demas enlaces,
+    revoca refresh tokens, borra sesiones y encola aviso
+    [Recovery.restablecer]. Limpia cookies de token al final
+    [src/services/TokenService.js · TokenService.opcionesBorradoCookie].
+  Publico por lista blanca [src/security/Security.js · Security.executeMethod].
+
+--------------------------------------------------------------------------------
+3.2 SUBSISTEMA SECURITY
+--------------------------------------------------------------------------------
+
+[D] src/bo/Security/Menu.js · Menu.getOptions(perfilId)
+  Sin argumento devuelve la union de los perfiles de la sesion (OR historico).
+  Con perfilId valida entero positivo (400), pertenencia a la sesion (403) y
+  devuelve solo las opciones de ese perfil [Menu.getOptions]. La union se
+  calcula en memoria [src/security/Security.js · Security.getOptionsByProfiles].
+  Es comodidad del sidebar: NO autoriza metodos [src/security/Security.js ·
+  Security.executeMethod].
+
+[E] src/bo/Security/User.js · User
+  - registrar(datos): valida en el borde largos, username, email, fechas reales,
+    sexo, estado civil, enums y monto ANTES de la transaccion; asi un 22001 de
+    PostgreSQL se convierte en 400 con nombre de campo
+    [User.registrar] y [src/bo/Security/User.js · validarFecha / validarEmail /
+    textoService.requerido].
+  - #validarPrivilegios: un solicitante que no es Superusuario no puede asignar
+    Superusuario, Administrador ni GerenteRRHH
+    [src/bo/Security/User.js · PERFILES_PRIVILEGIADOS].
+  - establecerPerfilesUsuario(usuarioId, perfiles): reemplaza el conjunto
+    completo en una transaccion DELETE+INSERT; evita estados intermedios de dos
+    peticiones y aplica la misma guarda de escalada
+    [User.establecerPerfilesUsuario].
+  - cambiarClave(actual, nueva): rechaza reutilizar la clave actual, revoca
+    todos los refresh tokens y borra las cookies de token
+    [User.cambiarClave].
+  - listarPerfiles / listarCargos / listarPersonas / listarPerfilesUsuario:
+    lecturas para las pantallas de administracion
+    [User.listarPerfiles / listarCargos / listarPersonas / listarPerfilesUsuario].
+  listarPersonas recorta columnas (sin email ni salario) para no exponer PII
+  [src/bo/Security/User.js · User.listarPersonas].
+
+[F] src/bo/Security/Admin.js · Admin
+  Metodos (todos declarados en el prototipo para la reflexion):
+  reloadPermissions, listarMetodos, listarPermisosMetodo, asignarPermisoMetodo,
+  quitarPermisoMetodo, listarSubsistemas, listarOpciones, crearOpcion,
+  editarOpcion, cambiarEstadoOpcion, listarPermisosOpcion, asignarPermisoOpcion,
+  quitarPermisoOpcion, listarPerfilesAdmin, crearPerfil, editarPerfil,
+  cambiarEstadoPerfil [src/bo/Security/Admin.js · Admin.*].
+  Reglas defendibles:
+  * La BD manda: asignar/quitar escriben PRIMERO permiso_metodo o
+    permiso_opcion y DESPUES actualizan el mapa en memoria con
+    security.setPermissionMethod / setPermissionOption
+    [src/bo/Security/Admin.js · Admin.asignarPermisoMetodo /
+    Admin.quitarPermisoMetodo / Admin.asignarPermisoOpcion /
+    Admin.quitarPermisoOpcion] y [src/security/Security.js ·
+    Security.setPermissionMethod / Security.setPermissionOption].
+  * Asignar, quitar y cambiar estado son idempotentes (yaEstaba / yaNoEstaba)
+    [src/bo/Security/Admin.js · Admin.asignarPermisoMetodo / Admin.quitarPermisoMetodo].
+  * Guarda anti-bloqueo: METODOS_CRITICOS no se pueden quitar a Superusuario
+    [src/bo/Security/Admin.js · METODOS_CRITICOS] y
+    [src/bo/Security/Admin.js · Admin.quitarPermisoMetodo].
+  * OPCIONES_CRITICAS = Security/Opciones, Security/Permisos,
+    Security/Perfiles, Security/Usuarios: no se pueden quitar, renombrar ni
+    desactivar en Superusuario [src/bo/Security/Admin.js · OPCIONES_CRITICAS] y
+    [src/bo/Security/Admin.js · Admin.quitarPermisoOpcion / editarOpcion /
+    cambiarEstadoOpcion].
+  * crearPerfil con plantilla opcional clona permiso_metodo y permiso_opcion en
+    la misma transaccion [src/bo/Security/Admin.js · Admin.crearPerfil].
+  * Un perfil nuevo nace con 6 permisos base de sesion
+    [src/bo/Security/Admin.js · Admin.crearPerfil].
+  * Superusuario no se renombra ni se desactiva, y no se puede quitar al ultimo
+    superusuario activo [src/bo/Security/Admin.js · Admin.editarPerfil /
+    Admin.cambiarEstadoPerfil] y [src/bo/Security/User.js ·
+    User.establecerPerfilesUsuario].
+  * Renombrar opcion exige recargar mapa porque el nombre vive dentro del valor
+    [src/bo/Security/Admin.js · Admin.editarOpcion].
+
+--------------------------------------------------------------------------------
+3.3 SUBSISTEMA PAYROLL (11 objetos + 1 escritor compartido)
+--------------------------------------------------------------------------------
+
+[G] src/bo/Payroll/PayrollWriter.js · PayrollWriter  (NO invocable por /execute)
+  Concentra el calculo y la escritura que antes estaban duplicados:
+  conceptosBase, contratosDelPeriodo, construirLineas, baseLeyDe, acotarBase,
+  calcularTotales, parametrosDeLineas, recalcularLey, escribirReciboFinal y
+  escribirReciboBorrador [PayrollWriter.*].
+  No esta sembrado en la tabla metodo [src/bo/Payroll/queries.yaml], asi que
+  la seguridad nunca lo despacha [src/security/Security.js ·
+  Security.executeMethod]. Lo usan Period.procesar y PreNomina.confirmar.
+
+  Reglas del calculo [PayrollWriter.construirLineas]:
+  * Sueldo base POR_HORA = horas normales * valor hora del cargo, mas extras *
+    valor hora * 1.5 [src/services/PayrollCalculator.js ·
+    PayrollCalculator.valorHoraFijo / valorHoraExtra].
+  * 240 horas mensuales y factor de frecuencia 1, 1/2 y 12/52
+    [src/services/PayrollCalculator.js · PayrollCalculator.HORAS_MENSUALES /
+    factorFrecuencia / sueldoPeriodo].
+  * Prorrateo por dias para altas y despidos a mitad de periodo
+    [src/services/PayrollCalculator.js · PayrollCalculator.sueldoPeriodoProporcional
+    / diasInclusivos] y [src/bo/Payroll/PayrollWriter.js ·
+    PayrollWriter.contratosDelPeriodo].
+  * Aportes de ley solo con afiliacion ACTIVO y parametro vigente; base acotada
+    por piso_base y tope_base; cada linea guarda parametro_aporte_id,
+    base_calculo y tasa_aplicada [PayrollWriter.construirLineas / acotarBase].
+  * Hay afiliacion patronal -> se agrega linea APORTE_PATRONAL con su tasa
+    [PayrollWriter.construirLineas].
+  * Recurrentes, novedades aprobadas y cuotas pendientes se suman como lineas
+    con un solo origen [PayrollWriter.construirLineas] y
+    [db/init.sql · CHECK de detalle_recibo].
+  * Neto = asignaciones - deducciones; APORTE_PATRONAL NO suma al neto
+    [PayrollWriter.calcularTotales] y [src/bo/Payroll/Period.js ·
+    Period.resumen].
+  * Base de ley = solo asignaciones que afectan la base
+    [PayrollWriter.baseLeyDe].
+
+[H] src/bo/Payroll/Period.js · Period
+  crear(frecuencia, fechaInicio, fechaFin, descripcion): valida enum, fechas y
+  que no exista el mismo rango [Period.crear].
+  procesar(periodoId): exige BORRADOR, bloquea el periodo, responde 409 si hay
+  pre-nomina sin confirmar, calcula con PayrollWriter y escribe recibos finales
+  en una transaccion [Period.procesar].
+  pagar(periodoId, fechaPago, metodoPago, referenciaPago, cuentaBancariaId):
+  exige recibos y completa los campos de pago [Period.pagar].
+  anular(periodoId): anula recibos sin borrarlos [Period.anular].
+  listar() y ver(periodoId) exponen preNominaId y preNominaVersion
+  [Period.listar / Period.ver].
+  resumen(periodoId): personas, asignaciones, deducciones, neto, aporte
+  patronal y costo total, con desglose por concepto; ignora recibos ANULADO y
+  saca el patronal de detalle_recibo [Period.resumen].
+  listarConTotales(): historico con totales por periodo usando LATERAL y
+  filtrando ANULADO [Period.listarConTotales].
+  Un periodo PROCESADO o PAGADO es inmutable [Period.procesar / pagar].
+
+[I] src/bo/Payroll/PreNomina.js · PreNomina
+  generar(periodoId): exige sesion, UUID y periodo BORRADOR bloqueado; si ya
+  hay borrador responde 409; calcula con PayrollWriter y escribe el snapshot
+  [PreNomina.generar].
+  ver(preNominaId): carga cabecera, recibos y lineas con editable/version
+  [PreNomina.ver].
+  guardar(preNominaId, version, payload): valida UUID, version entera >= 1 y
+  montos positivos con hasta 2 decimales como TEXTO
+  [PreNomina.#validarUuid / #validarVersion / #validarMonto]; bloquea borrador
+  con FOR UPDATE OF pn, compara la version (409 si cambio), recalcula lineas
+  LEY y APORTE_PATRONAL con la tasa congelada, y REEMPLAZA las editables:
+  borra las omitidas ANTES de insertar las MANUAL para no barrerlas
+  [PreNomina.guardar / PreNomina.#planificarGuardado].
+  Solo CALCULADA y MANUAL son editables; novedad, cuota, recurrente y LEY se
+  corrigen en su pantalla y se regenera [PreNomina.#planificarGuardado].
+  una linea que baja a 0 se BORRA (el CHECK exige monto > 0)
+  [PreNomina.guardar].
+  eliminar(preNominaId): orden de bloqueo periodo -> borrador y borra la
+  cabecera (cascada en BD) [PreNomina.eliminar].
+  confirmar(preNominaId, version): copia el snapshot TAL CUAL al recibo final,
+  marca novedades APLICADA y cuotas DESCONTADA por id, valida que no queden
+  aprobadas/pendientes fuera del borrador (409) y borra el borrador en la
+  misma transaccion [PreNomina.confirmar]. NO recalcula: si aparecio algo
+  nuevo, pide regenerar [PreNomina.confirmar].
+
+[J] src/bo/Payroll/Receipt.js · Receipt
+  ver(reciboId) y listarPorPeriodo(periodoId): lectura de gestor
+  [Receipt.ver / Receipt.listarPorPeriodo].
+  misRecibos() y miDesglose(reciboId): derivan personaId de la sesion con
+  personaIdDeSesion y responden 403 si el recibo no es del usuario
+  [Receipt.misRecibos / Receipt.miDesglose] y
+  [src/bo/Payroll/_scope.js · personaIdDeSesion].
+  generarPdf(reciboId): arma el PDF en el servidor y devuelve nombreArchivo,
+  mimeType, tamanioBytes y contenidoBase64 [Receipt.generarPdf] y
+  [src/services/ReciboPdfService.js · ReciboPdfService.generar].
+  La pertenencia se valida en el BO, no en el mapa de permisos
+  [src/bo/Payroll/Receipt.js · esGestorNomina via _scope].
+
+[K] src/bo/Payroll/Employee.js · Employee
+  listar(estado), ver(personaId), listarDespidos(), listarMotivos(): lectura
+  [Employee.listar / ver / listarDespidos / listarMotivos]. Fechas DATE se
+  normalizan a YYYY-MM-DD en el borde [src/bo/Payroll/_fechas.js · aFechaISO].
+  despedir(personaId, motivo, fecha, descripcion): transaccion de cinco tablas
+  — inserta despido, finaliza contrato, inactiva persona, desactiva usuario,
+  revoca refresh tokens y borra sesiones por userID
+  [Employee.despedir]. Segundo despido del mismo contrato -> 409 por UNIQUE
+  [Employee.despedir] y [db/migrations/018_despidos.sql].
+  La nomina del periodo incluye contratos FINALIZADO con fecha_fin dentro del
+  rango [src/bo/Payroll/PayrollWriter.js · PayrollWriter.contratosDelPeriodo].
+
+[L] Apoyo de Payroll (reglas cortas que conviene saber):
+  - src/bo/Payroll/Hours.js · Hours.registrar: upsert por UNIQUE
+    (persona_id, fecha) [Hours.registrar].
+  - src/bo/Payroll/Hours.js · Hours.registrarExtra: SUMA sobre la fila del dia
+    y conserva horas_normales [Hours.registrarExtra].
+  - src/bo/Payroll/Hours.js · Hours.quitarExtra: pone horas_extra = 0; solo
+    borra la fila si horas_normales = 0 [Hours.quitarExtra]. Reutilizar
+    Hours.eliminar habria destruido las horas normales.
+  - src/bo/Payroll/Hours.js · Hours.listarExtrasPorPeriodo: filtra
+    horas_extra > 0 [Hours.listarExtrasPorPeriodo].
+  - src/bo/Payroll/Affiliation.js · Affiliation.registrar / darDeBaja: alta y
+    baja de afiliacion con nro_afiliacion limitado a 30 caracteres
+    [Affiliation.registrar] y [src/services/TextoService.js ·
+    TextoService.requerido].
+  - src/bo/Payroll/Concept.js · Concept.asignarRecurrente: MONTO_FIJO o
+    PORCENTAJE_SALARIO con vigencia [Concept.asignarRecurrente].
+  - src/bo/Payroll/Novedad.js · Novedad.registrar / aprobar / rechazar: el
+    calculo solo toma novedades APROBADAS [Novedad.registrar] y
+    [PayrollWriter.construirLineas].
+  - src/bo/Payroll/Loan.js · Loan.crear: arma cuotas con interes simple plano y
+    la ultima cuota absorbe el residuo del redondeo
+    [src/services/PayrollCalculator.js · PayrollCalculator.armarCuotas].
+  - src/bo/Payroll/Loan.js · Loan.#vencimiento: 7, 15 dias o un mes segun
+    frecuencia [Loan.#vencimiento].
+  - src/bo/Payroll/Loan.js · Loan.saldos: el saldo NO se guarda, es la suma de
+    cuotas PENDIENTES [Loan.saldos] y [db/init.sql · cuota_prestamo].
+
+--------------------------------------------------------------------------------
+3.4 MICRO-DETALLES VERIFICABLES DE BORDE (para defender precision)
+--------------------------------------------------------------------------------
+
+Si el examinador pide el numero exacto o el mensaje exacto, aqui estan.
+
+Recovery [src/bo/Session/Recovery.js · Recovery]:
+  - Token de 43 caracteres: TOKEN_PATRON = /^[A-Za-z0-9_-]{43}$/
+    [src/bo/Session/Recovery.js · validarToken].
+  - correo maximo 120 y normalizado trim+lowercase
+    [src/bo/Session/Recovery.js · normalizarCorreo].
+  - enlace armado con el primer origen permitido y RECUPERACION_URL
+    [src/bo/Session/Recovery.js · urlDeRecuperacion] y
+    [src/config/http.js · origenesPermitidos].
+  - verificar(token) NO lanza si el token no existe: devuelve { valida: false }
+    [src/bo/Session/Recovery.js · Recovery.verificar].
+  - consumo con FOR UPDATE OF rc para no bloquear las tablas del JOIN
+    [src/bo/Session/queries.yaml · buscarRecuperacionParaConsumir].
+
+User [src/bo/Security/User.js · User]:
+  - Topes de registro: cedula 20; nombres 60; telefono 20; email 120;
+    direccion 250; username 60; motivo laboral 150
+    [src/bo/Security/User.js · User.registrar] y
+    [src/services/TextoService.js · TextoService.requerido / opcional].
+  - username /^[A-Za-z0-9._-]+$/, sexo M|F y cinco estados civiles
+    [src/bo/Security/User.js · USERNAME / SEXOS / ESTADOS_CIVILES].
+  - horas_semanales, si viene: finito, > 0 y <= 168
+    [src/bo/Security/User.js · User.registrar].
+  - duplicado a nivel BD (23505) se traduce a 409
+    [src/bo/Security/User.js · User.registrar] y
+    [src/errors/pgErrors.js · traducirErrorPg].
+  - #perfilesSolicitante consulta los perfiles activos por id en vez de fiarse
+    de req.session.detallesPerfiles, porque el camino de access token no trae
+    nombres hidratados [src/bo/Security/User.js · User.#perfilesSolicitante].
+  - cambiarClave conserva la sesion actual (solo pone debeCambiarClave=false) y
+    revoca los refresh tokens [src/bo/Security/User.js · User.cambiarClave].
+
+Period [src/bo/Payroll/Period.js · Period]:
+  - METODOS_PAGO = TRANSFERENCIA, PAGO_MOVIL, EFECTIVO, CHEQUE y referencia de
+    pago con tope 60 [src/bo/Payroll/Period.js · METODOS_PAGO / Period.pagar].
+  - anular revierte en orden fijo: cuotas, novedades, detalles, recibos,
+    prestamos y estado [src/bo/Payroll/Period.js · Period.anular].
+  - COUNT() vuelve como texto y se convierte con Number
+    [src/bo/Payroll/Period.js · Period.resumen / Period.listarConTotales].
+  - periodos sin recibos devuelven "0.00" en el historico
+    [src/bo/Payroll/Period.js · Period.listarConTotales].
+
+PreNomina [src/bo/Payroll/PreNomina.js · PreNomina]:
+  - ORIGENES_EDITABLES = CALCULADA y MANUAL; CATEGORIAS_MANUAL = OPCIONAL,
+    BONO, AJUSTE [src/bo/Payroll/PreNomina.js · ORIGENES_EDITABLES /
+    CATEGORIAS_MANUAL].
+  - CODIGOS_RESERVADOS = SUELDO_BASE, HORA_EXTRA, CUOTA_PRESTAMO
+    [src/bo/Payroll/PreNomina.js · CODIGOS_RESERVADOS].
+  - montos como texto positivo con hasta 2 decimales, tope 9999999999.99 y
+    cantidad hasta 999999.99 [src/bo/Payroll/PreNomina.js · NUMERO_POSITIVO /
+    MONTO_MAXIMO / CANTIDAD_MAXIMA / PreNomina.#validarMonto].
+  - guardar incrementa la version con touchPreNomina
+    [src/bo/Payroll/PreNomina.js · PreNomina.guardar] y
+    [src/bo/Payroll/queries.yaml · touchPreNomina].
+  - confirmar valida deriva por id con findNovedadesAprobadasFueraDelBorrador y
+    findCuotasPendientesFueraDelBorrador; si hay alguna, 409 y regenerar
+    [src/bo/Payroll/PreNomina.js · PreNomina.confirmar].
+
+Recibo y PDF:
+  - nombre de archivo cedula-fecha [src/services/ReciboPdfService.js ·
+    ReciboPdfService.nombreArchivo].
+  - secciones ASIGNACION, DEDUCCION y APORTE_PATRONAL, con nota de que el
+    patronal no forma parte del neto [src/services/ReciboPdfService.js ·
+    ReciboPdfService.generar].
+  - el pie se dibuja dentro del margen inferior para no disparar la recursion
+    de pageAdded [src/services/ReciboPdfService.js · dibujarPie].
+
+PayrollWriter [src/bo/Payroll/PayrollWriter.js · PayrollWriter]:
+  - montos con 2 decimales y tasas con 4 [src/bo/Payroll/PayrollWriter.js ·
+    MONEY / TASA].
+  - sin salario vigente responde 409
+    [src/bo/Payroll/PayrollWriter.js · PayrollWriter.construirLineas].
+  - lineas con monto <= 0 se descartan [PayrollWriter.construirLineas · agregar].
+  - recurrente PORCENTAJE_SALARIO = sueldo base x valor, y novedad HORA_EXTRA
+    paga tarifa x 1.5 [PayrollWriter.construirLineas].
+  - solo se descuentan cuotas con vencimiento <= fin del periodo
+    [PayrollWriter.construirLineas] y [src/bo/Payroll/Loan.js · Loan.#vencimiento].
+  - el recibo final NO guarda origen; el borrador si guarda origen y editada
+    [src/bo/Payroll/PayrollWriter.js · PayrollWriter.escribirReciboFinal /
+    PayrollWriter.escribirReciboBorrador].
+
+Reutilizacion de SQL entre subsistemas:
+  - revocar tokens y borrar sesiones se reutiliza de Session en User, Recovery
+    y Employee [src/bo/Session/queries.yaml · revokeAllUserTokens /
+    borrarSesionesDeUsuario] y [src/bo/Security/User.js · User.cambiarClave] y
+    [src/bo/Payroll/Employee.js · Employee.despedir].
+  - estados de error: 423 cuenta bloqueada [Session.#authenticate], 429 por IP
+    [src/middlewares/rateLimit.js · crearLimiteDeFallos] y por recuperacion
+    [Recovery.solicitar], 500 si falta un concepto base
+    [src/bo/Payroll/PayrollWriter.js · PayrollWriter.conceptosBase].
+
+
+================================================================================
+SECCION 4 — SEGURIDAD, LOGIN Y SERVIDOR
+================================================================================
+
+4.1 ARRANQUE Y MIDDLEWARE GLOBAL
+--------------------------------
+[src/index.js · startServer] carga permisos con Security.loadPermission y solo
+entonces hace app.listen; si falla, process.exit(1): fallar rapido
+[src/index.js · startServer]. El apagado cierra el server y el pool ante
+SIGINT/SIGTERM [src/index.js · shutdown].
+[src/app.js · app] monta, en este orden:
+  - desactiva x-powered-by y pone trust proxy 1 [src/app.js · app].
+  - helmet con CSP defaultSrc 'none' (no sirve HTML), HSTS solo en produccion,
+    referrer no-referrer [src/app.js · helmet].
+  - cors con la lista unica de orígenes y credentials; un origen ajeno NO lanza
+    excepcion, solo no emite cabeceras [src/app.js · cors] y
+    [src/config/http.js · esOrigenPermitido].
+  - express.json con limite 10kb [src/app.js · express.json].
+  - Cache-Control no-store global [src/app.js · middleware de no-store].
+  - verificarOrigen para todo metodo que cambia estado [src/middlewares/csrf.js ·
+    verificarOrigen].
+  - express-session con store PostgreSQL, cookie httpOnly, sameSite lax y
+    secure segun entorno [src/app.js · session] y
+    [src/database/SessionStore.js · PostgresSessionStore].
+  - router /api [src/app.js · app.use("/api", routes)].
+  - 404 en JSON y manejo de errores que traduce 413 y JSON invalido
+    [src/app.js · manejador 404 / manejador de error].
+
+4.2 CORS Y CSRF SON LA MISMA LISTA
+----------------------------------
+Fuente unica [src/config/http.js · origenesPermitidos]: FRONTEND_URLS o
+FRONTEND_URL o localhost:5173. La usa CORS [src/app.js · cors] y la defensa
+CSRF [src/middlewares/csrf.js · verificarOrigen]. Sin Origin ni Referer se
+deja pasar (curl, E2E); el navegador siempre manda Origin en POST cross-site y
+SameSite=Lax no envia la cookie [src/middlewares/csrf.js · verificarOrigen].
+
+4.3 LOGIN PASO A PASO (defensa tipica)
+--------------------------------------
+  1) POST /api/login con limite por IP [src/routes/authRoutes.js ·
+     authRoutes.post("/login")] y [src/middlewares/rateLimit.js ·
+     crearLimiteDeFallos]. 10 fallos / 15 min -> 429 con Retry-After
+     [src/config/security.js · MAX_FALLOS_LOGIN_POR_IP].
+  2) Session.login -> Session.#authenticate: usuario, activo, no bloqueado,
+     bcrypt [src/bo/Session/Session.js · Session.#authenticate].
+  3) Al fallar: verificarContraDummy + pausa + registerFailedAttempt
+     [src/bo/Session/Session.js · Session.#rechazar].
+  4) Al acertar: resetAttemptsAndAccess, leer perfiles, regenerar sesion
+     [src/bo/Session/Session.js · Session.#resetAttemptsAndAccess /
+     Session.#createSession].
+  5) Emitir access JWT HS256 con sub, userName y perfiles (15 min) y refresh
+     opaco de 32 bytes en cookie httpOnly (7 dias), hash SHA-256 en BD con
+     familia [src/bo/Session/Session.js · Session.#emitirTokens] y
+     [src/services/TokenService.js · TokenService.firmarAccess / opcionesCookie].
+  6) El front recibe { userID, userName, profiles, debeCambiarClave }
+     [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\authService.ts ·
+     toSessionUser].
+
+4.4 POR QUE DOS MECANISMOS DE SESION
+------------------------------------
+express-session (cookie connect.sid + tabla sesion) es la autoridad de la
+aplicacion [src/database/SessionStore.js · PostgresSessionStore]. El access
+token JWT y el refresh rotativo son adicionales, para que el front pueda
+reautenticar sin pedir la clave [src/routes/authRoutes.js ·
+authRoutes.post("/refresh")] y [src/security/Security.js ·
+Security.#hidratarDesdeAccess]. El store en PostgreSQL evita perder sesiones al
+reiniciar y permite invalidarlas desde otro lado
+[src/database/SessionStore.js · PostgresSessionStore].
+
+4.5 PERMISOS: dos columnas que no se confunden
+----------------------------------------------
+Opcion = lo que se VE; Metodo = lo que se EJECUTA. No hay relacion opcion<->
+metodo: ocultar el menu no revoca el endpoint [db/init.sql · permiso_opcion y
+permiso_metodo] y [src/security/Security.js · Security.executeMethod].
+Un usuario con varios perfiles basta con que UNO autorice (OR)
+[src/security/Security.js · Security.executeMethod].
+Las llaves llevan perfilId, no nombre, por eso renombrar un perfil no rompe
+permisos [src/services/PermissionKeyService.js · llaveMetodo].
+
+4.6 AUDITORIA Y ENDURECIMIENTO
+------------------------------
+[docs/auditoria-seguridad.md · documento completo] registra sesion persistida,
+origen unico, rate limit, helmet, 404/400/413 en JSON, validacion en el borde y
+cambio de clave que revoca tokens. Los errores se registran sin filas ni
+credenciales [src/errors/logError.js · datosSegurosDeError]. Los codigos de
+PostgreSQL se traducen (23505 duplicado, 23503/23001 FK, 23514 CHECK, 22P02
+formato) [src/errors/pgErrors.js · traducirErrorPg].
+
+4.7 RIESGOS RESIDUALES QUE CONVIENE ADMITIR
+-------------------------------------------
+  - El mapa de permisos vive en el proceso: con varias instancias habria que
+    publicar el cambio [src/bo/Security/Admin.js ·
+    Admin.asignarPermisoMetodo] y [AGENTS.md · aprendizaje de mapas en memoria].
+  - La outbox notificacion_correo guarda el enlace con el token en claro mientras
+    esta pendiente [src/bo/Session/Recovery.js · Recovery.solicitar] y
+    [docs/auditoria-seguridad.md · riesgo residual].
+  - No se cifra PII a nivel de aplicacion: TLS en transito y cifrado en reposo
+    de Neon [docs/auditoria-seguridad.md · decision de cifrado].
+  - La guarda de escalada por nombre tiene una ventana de carrera: no hay
+    indice unico funcional sobre lower(nombre_perfil)
+    [src/bo/Security/User.js · User.registrar] y [db/init.sql · perfil].
+
+
+================================================================================
+SECCION 5 — FRONTEND Y CONEXION
+================================================================================
+
+Raiz real del front: webFronted\proyecto-de-nomina-\frontend\src\ (React +
+TypeScript + Vite, zustand, react-router-dom). El back NO sirve HTML
+[src/app.js · helmet con CSP 'none'].
+
+5.1 UN SOLO PUENTE HTTP
+-----------------------
+[webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts ·
+execute] arma { subsystem, class: className, method, params } y hace POST a
+/api/execute. [webFronted\proyecto-de-nomina-\frontend\src\api\execute.ts] es
+solo un re-export: cambiar el transporte se hace en apiClient.ts.
+Todas las peticiones llevan credentials: 'include' para que viajen las cookies
+httpOnly [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts ·
+requestJson].
+Manejo de 401: requestJson llama refreshSession una sola vez por peticion
+(promesa deduplicada en refreshPromise) y reintenta; si falla dispara el evento
+onyx:unauthorized [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts ·
+requestJson / refreshSession]. Un 403 con "cambiar tu contraseña" dispara
+onyx:must-change-password [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts ·
+requestJson].
+Endpoints directos ademas de /execute: POST /api/login, /api/logout y
+/api/refresh [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts ·
+loginRequest / logoutRequest / refreshSession].
+
+5.2 SESIÓN EN EL FRONT
+----------------------
+[webFronted\proyecto-de-nomina-\frontend\src\store\sessionStore.ts ·
+useSessionStore.bootstrap] borra localStorage y llama getSession via /execute:
+la autoridad es la cookie del servidor, no lo que diga el navegador. El rol se
+deriva del perfil activo [webFronted\proyecto-de-nomina-\frontend\src\utils\identity.ts ·
+profileToRole] y el logout se sincroniza entre pestañas con BroadcastChannel
+[webFronted\proyecto-de-nomina-\frontend\src\store\sessionStore.ts · AUTH_CHANNEL].
+Login multi-perfil: la sesion NO se guarda hasta que el usuario elige perfil
+[webFronted\proyecto-de-nomina-\frontend\src\components\auth\AuthCard\AuthCard.tsx ·
+handleSuccess / handleProfileSelect].
+
+5.3 GUARDS (comodidad visual, no seguridad)
+--------------------------------------------
+[webFronted\proyecto-de-nomina-\frontend\src\components\guards\ProtectedRoute\ProtectedRoute.tsx ·
+ProtectedRoute] redirige a /login si no hay user y fuerza /settings si
+mustChangePassword. [webFronted\proyecto-de-nomina-\frontend\src\components\guards\RoleRoute\RoleRoute.tsx ·
+RoleRoute] muestra ForbiddenPage si el rol no esta permitido. La autoridad real
+sigue siendo el permiso del servidor [src/security/Security.js ·
+Security.executeMethod].
+
+5.4 MENU DINAMICO
+-----------------
+[webFronted\proyecto-de-nomina-\frontend\src\store\menuStore.ts ·
+useMenuStore.fetchMenu] llama Security/Menu/getOptions con el perfil activo y
+mapea nombre de opcion -> ruta e icono con MENU_ROUTE_MAP. La cache es por
+perfilId, no por rol; un force invalida toda la cache porque un cambio de
+opcion puede afectar a cualquier perfil
+[webFronted\proyecto-de-nomina-\frontend\src\store\menuStore.ts · menuCache].
+La opciones sin ruta en el front se omiten; el backend sigue siendo la fuente
+de verdad [src/bo/Security/Menu.js · Menu.getOptions].
+
+5.5 CONTRATOS POR SERVICIO
+--------------------------
+[webFronted\proyecto-de-nomina-\frontend\src\features\payroll\services\payrollService.ts]
+contiene CargoService, HoursService, AffiliationService, ConceptService,
+NovedadService, LoanService, PeriodService, PreNominaService, ReceiptService,
+EmployeeService y SecurityService: cada metodo llama execute con el nombre
+exacto del BO [payrollService.ts · *Service.<metodo>]. Si el nombre del metodo
+en la BD no coincide con el de la funcion, la reflexion responde 501
+[src/security/Security.js · Security.executeMethod].
+Administracion: [webFronted\proyecto-de-nomina-\frontend\src\features\admin\services\permissionService.ts],
+optionService.ts y profileAdminService.ts envuelven los metodos de
+Security/Admin y Security/User [esos archivos · *Service.*].
+Los DECIMAL viajan como string y el front los convierte con utilidades de
+centavos [webFronted\proyecto-de-nomina-\frontend\src\utils\sanitize.ts ·
+parseMoneyToCents] y [webFronted\proyecto-de-nomina-\frontend\src\utils\formatMoney].
+
+5.6 LO QUE TODAVIA ES MOCK (decirlo sin miedo)
+-----------------------------------------------
+Dashboard, asistencia, departamentos, empleados genericos, solicitudes, perfil
+y reportes CSV son mocks en memoria/localStorage
+[webFronted\proyecto-de-nomina-\frontend\src\features\dashboard\services\dashboardService.ts],
+[webFronted\proyecto-de-nomina-\frontend\src\features\attendance\services\attendanceService.ts],
+[webFronted\proyecto-de-nomina-\frontend\src\features\reports\services\reportService.ts].
+Lo real es Payroll, Menu, Admin, User, Session y cambio de clave
+[webFronted\proyecto-de-nomina-\frontend\src\features\payroll\services\payrollService.ts].
+El PDF se descarga desde base64 [webFronted\proyecto-de-nomina-\frontend\src\utils\descargarPdfBase64.ts ·
+descargarPdfBase64] y se genera en el servidor [src/services/ReciboPdfService.js ·
+ReciboPdfService.generar].
+
+5.7 TOPES Y SANEAMIENTO EN AMBOS LADOS
+---------------------------------------
+El back recorta y responde 400 [src/services/TextoService.js ·
+TextoService.requerido / opcional]; el front limita con maxLength y
+sanitiza [webFronted\proyecto-de-nomina-\frontend\src\constants\limits.ts ·
+LIMITS] y [webFronted\proyecto-de-nomina-\frontend\src\utils\sanitize.ts ·
+normalizeSpaces / trimText / sanitizeDecimalInput]. Evitar CSV injection con
+prefijo = + - @ [webFronted\proyecto-de-nomina-\frontend\src\features\reports\services\reportService.ts ·
+toCsv].
+
+
+================================================================================
+SECCION 6 — DESAFIOS TECNICOS (decisiones y puntos criticables)
+================================================================================
+
+Forma de responder: describe el problema, la decision, y donde esta.
+
+6.1 ¿Por que un solo endpoint y no REST?
+  Facilita defender un unico punto de autorizacion. Todo pasa por
+  [src/security/Security.js · Security.executeMethod] y la ruta
+  [src/routes/routes.js · routes.post("/execute")]. Costo: menos legibilidad
+  por URL; se compensa con el mapa GPS de la seccion 2.
+
+6.2 ¿Por que validar permiso antes de importar el BO?
+  Un atacante no debe elegir que archivo se carga. Orden en
+  [src/security/Security.js · Security.executeMethod]. Ademas la reflexion
+  excluye constructor y exige hasOwnProperty [src/security/Security.js ·
+  Security.executeMethod].
+
+6.3 ¿Por que mapas en memoria si la BD manda?
+  O(1) por peticion. Al arrancar [src/index.js · startServer] y al cambiar un
+  permiso se actualiza el mapa despues de escribir en BD
+  [src/bo/Security/Admin.js · Admin.asignarPermisoMetodo]. Debilidad: una sola
+  instancia [AGENTS.md · aprendizaje de mapas en memoria].
+
+6.4 ¿Por que decimal.js y no float?
+  node-pg entrega DECIMAL como texto; sumar con + concatena
+  [src/services/PayrollCalculator.js · PayrollCalculator.sumar]. El dinero se
+  redondea una sola vez con ROUND_HALF_UP
+  [src/services/PayrollCalculator.js · PayrollCalculator.redondear].
+
+6.5 ¿Por que la pre-nomina no es un estado del recibo?
+  recibo_pago es la verdad de una nomina cerrada; un borrador dentro ensuciaria
+  todas las consultas. Tres tablas propias con UNIQUE por periodo
+  [db/migrations/014_pre_nomina.sql] y [src/bo/Payroll/PreNomina.js ·
+  PreNomina.generar].
+
+6.6 ¿Por que confirmar no recalcula?
+  RRHH edito un snapshot; recalcular en silencio haria que el recibo no
+  coincida con lo visto. Si cambio algo, 409 y regenerar
+  [src/bo/Payroll/PreNomina.js · PreNomina.confirmar].
+
+6.7 ¿Por que bloquear con FOR UPDATE OF pn?
+  Sin el OF, PostgreSQL intenta bloquear tambien el periodo del JOIN y la
+  transaccion espera por un lock que ya tiene. Orden fijo periodo -> borrador
+  [src/bo/Payroll/PreNomina.js · PreNomina.guardar / eliminar / confirmar].
+
+6.8 ¿Por que las tasas no estan en el codigo?
+  La ley cambia: se cierra el parametro viejo y se abre uno nuevo; los recibos
+  viejos conservan la tasa [db/init.sql · parametro_aporte_ley] y
+  [src/bo/Payroll/PayrollWriter.js · PayrollWriter.parametrosDeLineas].
+
+6.9 ¿Por que el saldo del prestamo no se guarda?
+  Un campo calculado se desincroniza. Saldo = suma de cuotas PENDIENTES
+  [src/bo/Payroll/Loan.js · Loan.saldos].
+
+6.10 ¿Por que hay horas extras dentro de registro_horas?
+  Ya existia horas_extra y el calculo ya la pagaba x1.5; una tabla paralela
+  obligaria a tocar el calculo. Es upsert por UNIQUE (persona_id, fecha)
+  [src/bo/Payroll/Hours.js · Hours.registrarExtra].
+
+6.11 ¿Por que el despido no es un DELETE?
+  El historial laboral necesita las filas. Es una transaccion de cinco tablas
+  [src/bo/Payroll/Employee.js · Employee.despedir] y el contrato FINALIZADO
+  entra en la nomina del periodo [src/bo/Payroll/PayrollWriter.js ·
+  PayrollWriter.contratosDelPeriodo].
+
+6.12 ¿Por que una transaccion para todo lo que cambia estado?
+  Un pool.query suelto puede caer en otra conexion. Database.transaction usa
+  un mismo cliente con BEGIN/COMMIT/ROLLBACK/release
+  [src/database/Database.js · Database.transaction].
+
+6.13 ¿Por que getOptions(perfilId) valida contra la sesion?
+  Superusuario y Administrador comparten rol superuser; filtrar por rol mezclaba
+  perfiles. Menu.getOptions exige que el id pertenezca a la sesion (403)
+  [src/bo/Security/Menu.js · Menu.getOptions].
+
+6.14 ¿Por que recuperar clave no Enumera cuentas?
+  Mismo mensaje, misma pausa y conteo de intentos antes de buscar el usuario
+  [src/bo/Session/Recovery.js · Recovery.solicitar]. El hash del token se
+  guarda, no el token [src/services/TokenService.js · TokenService.hashToken].
+
+6.15 Ataques que hay que saber nombrar
+  - Session fixation: req.session.regenerate [Session.#createSession].
+  - Fuerza bruta: bloqueo por cuenta [Session.#authenticate] y por IP
+    [src/middlewares/rateLimit.js · crearLimiteDeFallos].
+  - CSRF: Origin/Referer + SameSite=Lax [src/middlewares/csrf.js ·
+    verificarOrigen].
+  - Reuse de refresh: revoca familia [src/bo/Session/Token.js · Token.refresh].
+  - Escalada de privilegios: PERFILES_PRIVILEGIADOS [src/bo/Security/User.js ·
+    User.registrar / User.establecerPerfilesUsuario].
+  - CSV injection: prefijo comilla [webFronted\proyecto-de-nomina-\frontend\src\features\reports\services\reportService.ts ·
+    toCsv].
+  - XSS: escapeHtml/textContent en el front [webFronted\proyecto-de-nomina-\frontend\src\utils\sanitize.ts].
+  - Inyeccion SQL: solo parametros $1, $2 [src/database/Database.js ·
+    Database.query].
+
+
+================================================================================
+SECCION 7 — SIMULADOR DE 3 CADENAS DE PREGUNTAS
+================================================================================
+
+Cada cadena es una entrevista: la respuesta 2 suele derivar de la 1, etc.
+Responde en voz alta con la ruta y el nombre del metodo.
+
+--------------------------------------------------------------------------------
+CADENA 1 — "Expliqueme el login completo"
+--------------------------------------------------------------------------------
+P1. ¿Que pasa cuando el profesor hace click en Entrar?
+R1. El front llama loginRequest en
+    [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts ·
+    loginRequest], que hace POST /api/login con credentials include; la ruta
+    [src/routes/authRoutes.js · authRoutes.post("/login")] aplica el limite por
+    IP [src/middlewares/rateLimit.js · crearLimiteDeFallos] y delega en
+    [src/bo/Session/Session.js · Session.login].
+
+P2. ¿Y si la contraseña esta mal?
+R2. [src/bo/Session/Session.js · Session.#authenticate] incrementa intentos con
+    registerFailedAttempt; [Session.#rechazar] llama verificarContraDummy y
+    pausaCredenciales para no revelar si el usuario existe. A los 5 fallos en
+    15 minutos el usuario queda bloqueado 423
+    [src/config/security.js · MAX_INTENTOS_FALLIDOS / MINUTOS_BLOQUEO].
+
+P3. ¿Y si esta bien?
+R3. Se resetean intentos, se leen perfiles, se exige al menos uno (403) y se
+    regenera la sesion con anti session fixation
+    [src/bo/Session/Session.js · Session.#resetAttemptsAndAccess /
+    Session.#createSession]. Luego se emiten access JWT HS256 de 15 min y
+    refresh opaco de 7 dias [Session.#emitirTokens] y
+    [src/services/TokenService.js · TokenService.firmarAccess / generarRefresh].
+
+P4. ¿Donde se guarda la sesion?
+R4. En PostgreSQL, no en memoria: [src/database/SessionStore.js ·
+    PostgresSessionStore.get / set / destroy / touch] sobre la tabla sesion
+    [db/migrations/015_sesion.sql].
+
+P5. ¿Y si expira el access token?
+R5. El front reintenta una vez: [webFronted\proyecto-de-nomina-\frontend\src\features\auth\services\apiClient.ts ·
+    requestJson] llama refreshSession -> POST /api/refresh ->
+    [src/bo/Session/Token.js · Token.refresh], que rota la familia con
+    FOR UPDATE y revoca toda la familia si detecta reuso.
+
+P6. ¿Como cierra sesion?
+R6. [src/bo/Session/Session.js · Session.logout] revoca todos los tokens,
+    destruye la sesion y borra cookies con
+    [src/services/TokenService.js · TokenService.opcionesBorradoCookie] (sin
+    maxAge, porque con maxAge no se borran).
+
+--------------------------------------------------------------------------------
+CADENA 2 — "Expliqueme como se paga una quincena"
+--------------------------------------------------------------------------------
+P1. ¿Como nace un periodo?
+R1. [src/bo/Payroll/Period.js · Period.crear] valida frecuencia y fechas y
+    evita duplicar rango [src/bo/Payroll/queries.yaml · findPeriodoPorFechas].
+
+P2. ¿Que pasa con las horas y los bonos?
+R2. Las horas se registran con upsert diario
+    [src/bo/Payroll/Hours.js · Hours.registrar] y las extras se suman sobre la
+    misma fila [Hours.registrarExtra]. Los bonos puntuales pasan por
+    [src/bo/Payroll/Novedad.js · Novedad.registrar] y solo se pagan los
+    aprobados [PayrollWriter.construirLineas]. Los recurrentes se asignan con
+    [src/bo/Payroll/Concept.js · Concept.asignarRecurrente].
+
+P3. ¿Como se calcula?
+R3. [src/bo/Payroll/PreNomina.js · PreNomina.generar] crea un snapshot con
+    [src/bo/Payroll/PayrollWriter.js · PayrollWriter.construirLineas]:
+    sueldo proporcional [src/services/PayrollCalculator.js ·
+    PayrollCalculator.sueldoPeriodoProporcional], extras x1.5
+    [PayrollCalculator.valorHoraExtra], aportes con parametro vigente y base
+    acotada [PayrollWriter.acotarBase], prestamos y recurrente.
+
+P4. ¿Puede RRHH cambiar un monto?
+R4. Si, solo lineas CALCULADA y MANUAL, con [src/bo/Payroll/PreNomina.js ·
+    PreNomina.guardar], que exige version, bloquea con FOR UPDATE OF pn y
+    recalcula LEY y APORTE_PATRONAL con la tasa congelada.
+
+P5. ¿Como se cierra?
+R5. [src/bo/Payroll/PreNomina.js · PreNomina.confirmar] copia el snapshot al
+    recibo final, marca novedades APLICADA y cuotas DESCONTADA, exige que no
+    queden pendientes fuera del borrador y lo borra en la misma transaccion
+    [src/database/Database.js · Database.transaction]. O el camino directo:
+    [src/bo/Payroll/Period.js · Period.procesar], que da 409 si hay borrador.
+
+P6. ¿Y el neto?
+R6. Neto = asignaciones - deducciones con decimal.js
+    [src/bo/Payroll/PayrollWriter.js · PayrollWriter.calcularTotales]. El
+    aporte patronal se reporta aparte y suma al costo, nunca al neto
+    [src/bo/Payroll/Period.js · Period.resumen].
+
+P7. ¿Como ve el empleado su recibo?
+R7. [src/bo/Payroll/Receipt.js · Receipt.misRecibos / miDesglose], con
+    personaId derivado de la sesion [src/bo/Payroll/_scope.js ·
+    personaIdDeSesion] y 403 si pide el recibo de otro
+    [Receipt.miDesglose]. El PDF sale de
+    [src/services/ReciboPdfService.js · ReciboPdfService.generar] en base64.
+
+--------------------------------------------------------------------------------
+CADENA 3 — "¿como evita que un empleado administre?"
+--------------------------------------------------------------------------------
+P1. ¿El front esconde el menu, entonces esta seguro?
+R1. No. El menu es comodidad [src/bo/Security/Menu.js · Menu.getOptions]; la
+    autoridad es [src/security/Security.js · Security.executeMethod], que
+    valida permiso antes de importar el BO.
+
+P2. ¿Como decide el servidor si puede ejecutar?
+R2. Lee profiles de la sesion (o del access token) y prueba la llave
+    Subsistema_Clase_metodo_perfilId en PermissionMethodMap
+    [src/security/Security.js · Security.getPermissionMethod] y
+    [src/services/PermissionKeyService.js · llaveMetodo]. OR entre perfiles:
+    basta uno [Security.executeMethod].
+
+P3. ¿De donde salen esas llaves?
+R3. De permiso_metodo [db/init.sql], cargadas al arrancar por
+    [src/security/Security.js · Security.loadPermission] desde
+    [src/bo/Security/queries.yaml · loadPermissionMethods].
+
+P4. ¿Un empleado podria pedir el menu de Superusuario?
+R4. No: [src/bo/Security/Menu.js · Menu.getOptions] valida que el perfilId
+    pertenezca a los perfiles de la sesion y responde 403 si no.
+
+P5. ¿Y si pide un metodo de otro subsistema directamente por /execute?
+R5. 403, porque el mismo executeMethod comprueba el permiso antes de la
+    reflexion [src/security/Security.js · Security.executeMethod]. Si no tiene
+    sesion, 401 salvo la lista blanca publica
+    [Security.executeMethod].
+
+P6. ¿Como se protege el propio administrador de quedarse sin acceso?
+R6. Con guardas: METODOS_CRITICOS y OPCIONES_CRITICAS
+    [src/bo/Security/Admin.js · METODOS_CRITICOS / OPCIONES_CRITICAS] y la
+    prohibicion de desactivar al ultimo Superusuario
+    [src/bo/Security/Admin.js · Admin.cambiarEstadoPerfil] y
+    [src/bo/Security/User.js · User.establecerPerfilesUsuario].
+
+P7. ¿Y un usuario con dos perfiles?
+R7. Elige perfil activo en el front [webFronted\proyecto-de-nomina-\frontend\src\components\auth\AuthCard\AuthCard.tsx ·
+    handleProfileSelect] y el menu se filtra por ese perfil
+    [webFronted\proyecto-de-nomina-\frontend\src\store\menuStore.ts ·
+    fetchMenu]; el servidor sigue validando con TODOS los perfiles de la sesion
+    [src/security/Security.js · Security.executeMethod].
+
+
+================================================================================
+SECCION 8 — GLOSARIO ANTITRAMPAS
+================================================================================
+
+Cada termino tiene EXACTAMENTE tres cosas: 1) en criollo, 2) respuesta de
+defensa de 2 lineas maximo, 3) donde esta en el proyecto.
+
+--------------------------------------------------------------------------------
+BO (Objeto de Negocio)
+  1) En criollo: la clase que decide QUE se hace; la unica que toca la BD.
+  2) Defensa: "Toda regla de nomina vive en src/bo; las rutas solo delegan. El endpoint
+     reflexiona sobre esas clases previo permiso (Security.executeMethod)."
+  3) Donde está: src/bo/Session/*.js, src/bo/Security/*.js, src/bo/Payroll/*.js ·
+     clases Session, User, Admin, Period, PreNomina, etc.
+
+--------------------------------------------------------------------------------
+Execute
+  1) En criollo: el unico sobre por el que se pide todo: subsistema, clase, metodo y parametros.
+  2) Defensa: "No hay REST por entidad: un POST /api/execute con despacho por reflexion.
+     El orden forma-permiso-reflexion-ejecucion no se invierte (Security.executeMethod)."
+  3) Donde está: src/routes/routes.js · routes.post("/execute");
+     src/security/Security.js · Security.executeMethod.
+
+--------------------------------------------------------------------------------
+Mapa de permisos
+  1) En criollo: dos tablas en memoria que contestan en O(1) si puedes ver o ejecutar.
+  2) Defensa: "Se cargan al arrancar con loadPermission y la BD manda: primero se escribe
+     permiso_metodo, luego se actualiza el mapa (setPermissionMethod)."
+  3) Donde está: src/security/Security.js · PermissionMethodMap / PermissionOptionMap /
+     loadPermission; src/services/PermissionKeyService.js · llaveMetodo / llaveOpcion.
+
+--------------------------------------------------------------------------------
+Llave del mapa
+  1) En criollo: el string con el que se busca el permiso: subsistema_clase_metodo_perfilId.
+  2) Defensa: "Usa ids de perfil, no nombres, por eso renombrar un perfil no rompe nada;
+     y por eso los nombres no llevan guion bajo (el separador es _)."
+  3) Donde está: src/services/PermissionKeyService.js · llaveMetodo / llaveOpcion.
+
+--------------------------------------------------------------------------------
+Opcion vs Metodo
+  1) En criollo: opcion es lo que ves en el menu; metodo es lo que el servidor ejecuta.
+  2) Defensa: "No hay relacion opcion-metodo: esconder el menu no revoca el endpoint.
+     El permiso real es la fila de permiso_metodo."
+  3) Donde está: db/init.sql · tablas permiso_opcion y permiso_metodo;
+     src/security/Security.js · Security.executeMethod.
+
+--------------------------------------------------------------------------------
+Reflexion segura
+  1) En criollo: el servidor busca el archivo por nombre, pero solo despues de autorizar.
+  2) Defensa: "Validamos regex, permiso, import dinamico cacheado y hasOwnProperty sobre
+     el prototipo, excluyendo constructor. Sin permiso no se carga ningun modulo."
+  3) Donde está: src/security/Security.js · Security.executeMethod / Security.refreshBo.
+
+--------------------------------------------------------------------------------
+Perfil
+  1) En criollo: el carnet que da derechos; un usuario puede tener varios y basta uno.
+  2) Defensa: "La autorizacion es OR entre perfiles. Los perfiles reales son Superusuario,
+     Administrador, RRHH y Empleado; el rol del front es solo decorativo."
+  3) Donde está: src/bo/Security/Menu.js · Menu.getOptions;
+     src/utils/identity.ts (front) · profileToRole; db/seed-seguridad.sql.
+
+--------------------------------------------------------------------------------
+Session fixation
+  1) En criollo: ataque de reutilizar un id de sesion viejo; se evita regenerando.
+  2) Defensa: "Al autenticar correctamente llamamos req.session.regenerate antes de guardar
+     userID y perfiles; asi el id anterior deja de servir."
+  3) Donde está: src/bo/Session/Session.js · Session.#createSession.
+
+--------------------------------------------------------------------------------
+Bcrypt
+  1) En criollo: el hashedor lento de claves; costo 12 y nunca se guarda la clave.
+  2) Defensa: "Comparamos con bcrypt.compare y en fallo usamos un hash dummy mas pausa
+     aleatoria para que no se note si el usuario existe."
+  3) Donde está: src/services/PasswordService.js · PasswordService.hashear / verificar /
+     verificarContraDummy / validar.
+
+--------------------------------------------------------------------------------
+Access token
+  1) En criollo: JWT firmado de corta vida que dice quien eres y tus perfiles.
+  2) Defensa: "HS256 con jose, 15 minutos, sub, userName y perfiles; se verifica en la
+     frontera para hidratar la sesion si hace falta."
+  3) Donde está: src/services/TokenService.js · TokenService.firmarAccess / verificarAccess;
+     src/security/Security.js · Security.#hidratarDesdeAccess.
+
+--------------------------------------------------------------------------------
+Refresh rotativo
+  1) En criollo: token de larga vida que se cambia cada uso; si se reusa, se quema la familia.
+  2) Defensa: "Solo se guarda su SHA-256; la rotacion corre en transaccion con FOR UPDATE
+     y un reuso revoca toda la familia."
+  3) Donde está: src/bo/Session/Token.js · Token.refresh;
+     src/services/TokenService.js · TokenService.generarRefresh / hashRefresh.
+
+--------------------------------------------------------------------------------
+Familia de tokens
+  1) En criollo: el grupo de refrescos hijos de un login; si uno se reutiliza, mueren todos.
+  2) Defensa: "Cada login crea un familia_id nuevo; la deteccion de reuso revoca por familia
+     para cortar un robo de token."
+  3) Donde está: src/bo/Session/Session.js · Session.#emitirTokens;
+     src/bo/Session/Token.js · Token.refresh; db/init.sql · refresh_token.familia_id.
+
+--------------------------------------------------------------------------------
+CSRF
+  1) En criollo: un sitio ajeno intenta hacer POST con tus cookies.
+  2) Defensa: "Usamos lista unica de orígenes para CORS y para verificarOrigen, mas
+     SameSite=Lax; sin Origin ni Referer se permite para no romper curl."
+  3) Donde está: src/config/http.js · origenesPermitidos / esOrigenPermitido;
+     src/middlewares/csrf.js · verificarOrigen.
+
+--------------------------------------------------------------------------------
+Rate limit
+  1) En criollo: contador por IP de fallos; a los 10 en 15 minutos, 429 con Retry-After.
+  2) Defensa: "Cuenta solo 4xx, nunca los 429 ni los aciertos, y hace poda perezosa para
+     que un atacante no infle el mapa con IP falsas."
+  3) Donde está: src/middlewares/rateLimit.js · crearLimiteDeFallos;
+     src/routes/authRoutes.js · authRoutes.post("/login").
+
+--------------------------------------------------------------------------------
+Outbox
+  1) En criollo: bandeja de correos pendientes escrita en la misma transaccion del dato.
+  2) Defensa: "El token y el correo se escriben juntos; el envio va despues del COMMIT,
+     asi un proveedor caido no impide crear el enlace."
+  3) Donde está: src/bo/Session/Recovery.js · Recovery.solicitar;
+     db/migrations/020_recuperacion_clave.sql · notificacion_correo.
+
+--------------------------------------------------------------------------------
+Transaccion
+  1) En criollo: varias sentencias que viven o mueren juntas en una sola conexion.
+  2) Defensa: "Database.transaction toma un cliente del pool, hace BEGIN/COMMIT y ROLLBACK
+     en catch, y libera en finally; un pool.query suelto podria usar otra conexion."
+  3) Donde está: src/database/Database.js · Database.transaction.
+
+--------------------------------------------------------------------------------
+Decimal
+  1) En criollo: numero exacto; node-pg lo trae como texto y se opera con decimal.js.
+  2) Defensa: "Sumar DECIMAL con + concatena cadenas; usamos Decimal y redondeo
+     ROUND_HALF_UP a 2 cifras una sola vez."
+  3) Donde está: src/services/PayrollCalculator.js · PayrollCalculator.aDecimal /
+     redondear / sumar.
+
+--------------------------------------------------------------------------------
+Base de ley
+  1) En criollo: el monto sobre el que se calculan los aportes; no es todo el recibo.
+  2) Defensa: "Es la suma de asignaciones que afectan la base, acotada por piso_base y
+     tope_base; excluye deducciones y aportes patronales."
+  3) Donde está: src/bo/Payroll/PayrollWriter.js · PayrollWriter.baseLeyDe / acotarBase.
+
+--------------------------------------------------------------------------------
+Aporte patronal
+  1) En criollo: lo que paga la empresa; no te lo descuentan ni suma a tu neto.
+  2) Defensa: "Es una linea APORTE_PATRONAL en detalle_recibo; se reporta aparte y suma
+     al costo total, nunca al neto del empleado."
+  3) Donde está: src/bo/Payroll/PayrollWriter.js · PayrollWriter.construirLineas;
+     src/bo/Payroll/Period.js · Period.resumen.
+
+--------------------------------------------------------------------------------
+Pre-nomina
+  1) En criollo: el borrador del recibo que RRHH puede editar antes de cerrar.
+  2) Defensa: "Es un snapshot con un borrador por periodo; guardar reemplaza lineas
+     editables y confirmar copia tal cual, sin recalcular."
+  3) Donde está: src/bo/Payroll/PreNomina.js · PreNomina.generar / guardar / confirmar;
+     db/migrations/014_pre_nomina.sql.
+
+--------------------------------------------------------------------------------
+FOR UPDATE
+  1) En criollo: cerrar la fila con llave para que otro no la cambie mientras trabajas.
+  2) Defensa: "Bloqueamos periodo y borrador siempre en el mismo orden, con
+     FOR UPDATE OF pn para no bloquear tambien la tabla del JOIN."
+  3) Donde está: src/bo/Payroll/PreNomina.js · PreNomina.guardar / eliminar / confirmar;
+     src/bo/Session/Recovery.js · Recovery.restablecer.
+
+--------------------------------------------------------------------------------
+Upsert de horas
+  1) En criollo: si ya hay fila para el dia, sumarle; si no, crearla.
+  2) Defensa: "registro_horas es UNIQUE (persona_id, fecha), asi que la extra se suma con
+     ON CONFLICT y conserva las horas normales."
+  3) Donde está: src/bo/Payroll/Hours.js · Hours.registrarExtra / quitarExtra.
+
+--------------------------------------------------------------------------------
+Saldo de prestamo
+  1) En criollo: lo que falta por pagar; se calcula, no se guarda.
+  2) Defensa: "Es la suma de cuotas PENDIENTES; un campo guardado se desincronizaria
+     en cuanto se descontara una cuota."
+  3) Donde está: src/bo/Payroll/Loan.js · Loan.saldos; db/init.sql · cuota_prestamo.
+
+--------------------------------------------------------------------------------
+Despido
+  1) En criollo: baja laboral que cierra contrato, persona, usuario, tokens y sesiones.
+  2) Defensa: "No borramos filas: es una transaccion de cinco tablas y el contrato
+     FINALIZADO entra en la nomina con sueldo prorrateado."
+  3) Donde está: src/bo/Payroll/Employee.js · Employee.despedir;
+     src/services/PayrollCalculator.js · PayrollCalculator.sueldoPeriodoProporcional.
+
+--------------------------------------------------------------------------------
+Pdf en base64
+  1) En criollo: el PDF se arma en el servidor y viaja dentro del sobre /execute.
+  2) Defensa: "pdfkit genera el archivo en memoria y se devuelve en base64; asi no hay
+     otro endpoint con otra autenticacion."
+  3) Donde está: src/services/ReciboPdfService.js · ReciboPdfService.generar;
+     src/bo/Payroll/Receipt.js · Receipt.generarPdf.
+
+--------------------------------------------------------------------------------
+RoleRoute
+  1) En criollo: guard del front que muestra 403 si tu rol no sirve para la pantalla.
+  2) Defensa: "Es comodidad visual: Superusuario y Administrador comparten rol
+     superuser, por eso las pantallas exclusivas validan por nombre de perfil."
+  3) Donde está: webFronted\proyecto-de-nomina-\frontend\src\components\guards\RoleRoute\RoleRoute.tsx ·
+     RoleRoute; webFronted\proyecto-de-nomina-\frontend\src\utils\identity.ts ·
+     profileToRole / hasProfile.
+
+--------------------------------------------------------------------------------
+Mock
+  1) En criollo: pantalla que usa datos de prueba en memoria, todavia sin backend.
+  2) Defensa: "Lo real es Payroll, Menu, Admin, User y Session; dashboard, asistencia
+     y reportes CSV siguen siendo mocks y no lo oculto."
+  3) Donde está: webFronted\proyecto-de-nomina-\frontend\src\features\dashboard\services\dashboardService.ts ·
+     fetchGlobalMetrics; webFronted\proyecto-de-nomina-\frontend\src\features\reports\services\reportService.ts ·
+     fetchReportSummary.
+
+================================================================================
+FIN DE LA GUIA — ultimo consejo
+================================================================================
+Si te preguntan algo que no recuerdas, no improvises: di "eso vive en el BO
+correspondiente y se valida en Security.executeMethod antes de tocar la BD",
+y abre el mapa GPS (seccion 2) para citar ruta y funcion. La defensa se gana
+citando el codigo, no describiendo intenciones.
+================================================================================

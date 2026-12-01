@@ -537,7 +537,9 @@ export class User {
     const { rows } = await this.#db.query(queries.findAllPersonas);
     return rows;
   }
-
+   // para cambiar de perfil, se necesita el id del usuario y los perfiles que se quieren asignar. 
+   // Se valida que el usuario exista, que los perfiles existan y estén activos, y que el solicitante tenga privilegios para asignar perfiles privilegiados. 
+   // Se realiza la transacción en la base de datos para actualizar los perfiles del usuario.
   async listarPerfilesUsuario(usuarioId) {
     if (typeof usuarioId !== "string" || !UUID.test(usuarioId.trim())) {
       throw new ErrorNegocio("usuarioId debe ser un UUID válido.", 400);

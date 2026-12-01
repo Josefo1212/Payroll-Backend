@@ -279,7 +279,7 @@
       ]
     }
   ],
-  "connections": [
+  "connections": [ 
     {
       "id": "cliente-app",
       "from": "cliente",

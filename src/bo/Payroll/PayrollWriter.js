@@ -4,8 +4,8 @@ import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
 import { payrollCalculator } from "../../services/PayrollCalculator.js";
 import { aFechaISO } from "./_fechas.js";
 
-const MONEY = 2;
-const TASA = 4;
+const MONEY = 2; //2 decimales para dinero
+const TASA = 4; //tasa de ley
 
 // Cálculo y escritura de nómina compartidos por la pre-nómina (borrador) y el
 // procesamiento final. Vive fuera de `metodo`: NO es invocable por /execute.

@@ -10,34 +10,34 @@ import {
 } from "../services/PermissionKeyService.js";
 import { tokenService } from "../services/TokenService.js";
 
-const BO_DIR_POR_DEFECTO = fileURLToPath(new URL("../bo", import.meta.url));
+const BO_DIR_POR_DEFECTO = fileURLToPath(new URL("../bo", import.meta.url)); // Directorio por defecto para los objetos de negocio.
 
-const NOMBRE_VALIDO = /^[A-Za-z0-9]+$/;
+const NOMBRE_VALIDO = /^[A-Za-z0-9]+$/; // Solo letras y números, sin espacios ni caracteres especiales.
 
 const leerCookie = (req, nombre) => {
   if (req?.cookies?.[nombre]) {
     return req.cookies[nombre];
   }
 
-  const crudo = req?.headers?.cookie;
+  const crudo = req?.headers?.cookie; // Cadena cruda de cookies del encabezado HTTP.
   if (!crudo) {
     return null;
   }
 
-  const par = crudo
+  const par = crudo // Divide la cadena de cookies en pares clave-valor, elimina espacios y busca la cookie con el nombre especificado.
     .split(";")
     .map((parte) => parte.trim())
     .find((parte) => parte.startsWith(`${nombre}=`));
 
-  return par ? decodeURIComponent(par.slice(nombre.length + 1)) : null;
+  return par ? decodeURIComponent(par.slice(nombre.length + 1)) : null; // Extrae el valor de la cookie decodificada.
 };
 
-const moduloFaltante = (error) => {
+const moduloFaltante = (error) => { // Extrae el nombre del módulo faltante de un error de importación.
   const coincidencia = /Cannot find module '([^']+)'/.exec(error?.message ?? "");
   return coincidencia ? coincidencia[1] : null;
 };
 
-const faltaElBo = (error, ruta) => {
+const faltaElBo = (error, ruta) => { // Verifica si el error de importación corresponde al objeto de negocio esperado.
   const faltante = moduloFaltante(error);
   if (faltante == null) {
     return false;
@@ -45,8 +45,8 @@ const faltaElBo = (error, ruta) => {
   return faltante === ruta || faltante === pathToFileURL(ruta).href;
 };
 
-class Security {
-  PermissionMethodMap = new Map();
+class Security { // Clase principal de seguridad que maneja permisos y ejecución de métodos de negocio.
+  PermissionMethodMap = new Map(); // Mapa de permisos de métodos, clave: llaveMetodo(subsistema, clase, metodo, perfilId), valor: true si permitido.
 
   PermissionOptionMap = new Map();
 
@@ -60,7 +60,7 @@ class Security {
     this.refreshBo();
   }
 
-  refreshBo = () => {
+  refreshBo = () => { // Refresca el mapa de objetos de negocio disponibles.
     const nuevoMapa = new Map();
 
     let subsistemas;
@@ -73,12 +73,12 @@ class Security {
       subsistemas = [];
     }
 
-    for (const subsistema of subsistemas) {
+    for (const subsistema of subsistemas) { // Itera sobre los subsistemas (directorios) en el directorio de objetos de negocio.
       if (!subsistema.isDirectory() || !NOMBRE_VALIDO.test(subsistema.name)) {
         continue;
       }
 
-      let archivos;
+      let archivos; // Intenta leer los archivos dentro del subsistema, si falla (por ejemplo, si el directorio no existe), continúa con el siguiente subsistema.
       try {
         archivos = readdirSync(join(this.boDir, subsistema.name), { withFileTypes: true });
       } catch {
@@ -144,7 +144,7 @@ class Security {
     );
   };
 
-  setPermissionMethod = (subsistema, clase, metodo, perfilId, permitido = true) => {
+  setPermissionMethod = (subsistema, clase, metodo, perfilId, permitido = true) => { // Establece o elimina un permiso de método para un perfil específico.
     const llave = llaveMetodo(subsistema, clase, metodo, perfilId);
     if (permitido) {
       this.PermissionMethodMap.set(llave, true);
@@ -153,7 +153,7 @@ class Security {
     }
   };
 
-  setPermissionOption = (subsistema, opcion, perfilId, datos = null) => {
+  setPermissionOption = (subsistema, opcion, perfilId, datos = null) => { // Establece o elimina un permiso de opción para un perfil específico. Si se proporcionan datos, se almacenan; de lo contrario, se elimina el permiso.
     const llave = llaveOpcion(subsistema, opcion, perfilId);
     if (datos) {
       this.PermissionOptionMap.set(llave, datos);
@@ -185,7 +185,7 @@ class Security {
     req.session.origin = "access_token";
   };
 
-  getOptionsByProfiles = (perfilIds = []) => {
+  getOptionsByProfiles = (perfilIds = []) => { // Recupera las opciones de menú permitidas para los perfiles especificados, eliminando duplicados y ordenando por subsistema y orden.
     const ids = new Set(perfilIds);
     const porId = new Map();
 
@@ -208,12 +208,12 @@ class Security {
           a.subsistema.localeCompare(b.subsistema) || a.orden - b.orden,
       );
   };
-
+// corazon
   executeMethod = async (jsonData, req) => {
     const { subsystem, class: clase, method, params } = jsonData ?? {};
 
     const esNombreValido = (valor) =>
-      typeof valor === "string" && /^[A-Za-z0-9]+$/.test(valor);
+      typeof valor === "string" && /^[A-Za-z0-9]+$/.test(valor); 
 
     if (
       !esNombreValido(subsystem) ||
@@ -229,7 +229,7 @@ class Security {
         },
       };
     }
-    if (req?.session?.userID) {
+    if (req?.session?.userID) { // quien eres?
       const usuarioId = req.session.userID;
       const { rows } = await this.db.query(queries.findSessionState, [usuarioId]);
       const estado = rows[0];
@@ -244,7 +244,7 @@ class Security {
           body: { error: "Debes iniciar sesión." },
         };
       }
-
+      // Actualiza la sesión con los datos más recientes del usuario.
       req.session.profiles = Array.isArray(estado.perfiles) ? estado.perfiles : [];
       req.session.detallesPerfiles = Array.isArray(estado.perfiles_detalle)
         ? estado.perfiles_detalle
@@ -256,13 +256,13 @@ class Security {
 
     const perfiles = Array.isArray(req?.session?.profiles) ? req.session.profiles : [];
     const perfilesEfectivos = perfiles;
-
+    
     const esMetodoSesionAnonimo =
       subsystem === "Session" &&
       clase === "Session" &&
       (method === "login" || method === "logout" || method === "sessionExist" || method === "getSession") &&
       !req?.session?.userID;
-
+    // El método getOptions del subsistema Security/Menu es público: no requiere sesión para obtener las opciones de menú.
     const esGetOptionsAnonimo =
       subsystem === "Security" &&
       clase === "Menu" &&
@@ -303,7 +303,7 @@ class Security {
         body: { error: "Debes cambiar tu contraseña antes de continuar." },
       };
     }
-
+  // Verifica si el método es anónimo, si es una solicitud GET/OPTIONS anónima, si es una recuperación de contraseña anónima o si alguno de los perfiles del usuario tiene permiso para ejecutar el método.
     const autorizado =
       esMetodoSesionAnonimo ||
       esGetOptionsAnonimo ||
@@ -312,7 +312,7 @@ class Security {
       perfilesEfectivos.some((perfilId) =>
         this.getPermissionMethod(llaveMetodo(subsystem, clase, method, perfilId)),
       );
-
+      
     if (!autorizado) {
       if (!req?.session?.userID) {
         console.warn(
@@ -332,13 +332,13 @@ class Security {
         body: { error: "No autorizado para ejecutar el método." },
       };
     }
-
+    // Si el método es autorizado, intenta cargar la clase correspondiente desde el mapa de objetos de negocio. Si no se encuentra la clase o el método, devuelve un error 501. Si se encuentra, crea una instancia de la clase y ejecuta el método con los parámetros proporcionados, manejando cualquier error de negocio que pueda ocurrir.
     const llaveClase = `${subsystem}/${clase}`;
     let Clase = this.ClaseCache.get(llaveClase);
-
+    
     if (!Clase) {
       const ruta = this.BoMap.get(llaveClase);
-      if (!ruta) {
+      if (!ruta) { 
         return {
           status: 501,
           body: { error: "Objeto de negocio no encontrado." },
@@ -365,7 +365,7 @@ class Security {
       this.ClaseCache.set(llaveClase, Clase);
     }
 
-    const esMetodoDeNegocio =
+    const esMetodoDeNegocio = // Verifica si el método es un método de negocio
       method !== "constructor" &&
       Object.prototype.hasOwnProperty.call(Clase.prototype, method) &&
       typeof Clase.prototype[method] === "function";
@@ -374,7 +374,7 @@ class Security {
       return { status: 501, body: { error: "Método no encontrado." } };
     }
 
-    const objeto = new Clase(this.db, req);
+    const objeto = new Clase(this.db, req); // Crea una instancia de la clase de negocio, pasando la conexión a la base de datos y la solicitud como parámetros.
     try {
       const resultado = await objeto[method](...params);
       return { status: 200, body: resultado };
