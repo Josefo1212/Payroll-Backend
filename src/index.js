@@ -22,8 +22,7 @@ const startServer = async () => {
 
   const server = app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
-    // La outbox se entrega sola: el worker nace con el servidor, no con un
-    // script que alguien debe acordarse de ejecutar.
+
     if (process.env.NODE_ENV !== "test") {
       correoWorker.iniciar();
     }
