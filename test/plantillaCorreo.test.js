@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  PlantillaCorreoService,
+  PlantillaEmailService,
   escaparHtml,
   formatearMonto,
   metodoPagoLegible,
   motivoLegible,
-} from "../src/services/PlantillaCorreoService.js";
+} from "../src/services/PlantillaEmailService.js";
 
 test("las plantillas están disponibles para la vista previa", () => {
-  const plantillas = new PlantillaCorreoService().listar();
+  const plantillas = new PlantillaEmailService().listar();
   assert.deepEqual(
     plantillas.map((plantilla) => plantilla.clave),
     ["RECIBO_PAGO", "DESPIDO", "RECUPERACION"],
@@ -18,7 +18,7 @@ test("las plantillas están disponibles para la vista previa", () => {
 });
 
 test("la plantilla de recibo escapa el nombre y el período", () => {
-  const mensaje = new PlantillaCorreoService().construir("RECIBO_PAGO", {
+  const mensaje = new PlantillaEmailService().construir("RECIBO_PAGO", {
     nombre: '<script>alert("x")</script>',
     periodo: "Enero <b>2027</b>",
     fechaPago: "2027-01-31",
@@ -32,8 +32,8 @@ test("la plantilla de recibo escapa el nombre y el período", () => {
   assert.equal(mensaje.html.includes("<script>"), false);
 });
 
-test("los correos traducen códigos y fechas para quien los lee", () => {
-  const servicio = new PlantillaCorreoService();
+test("los emails traducen códigos y fechas para quien los lee", () => {
+  const servicio = new PlantillaEmailService();
   assert.equal(motivoLegible("DESPIDO_JUSTIFICADO"), "Despido justificado");
   assert.equal(metodoPagoLegible("PAGO_MOVIL"), "Pago móvil");
   assert.equal(formatearMonto("1465.11"), "1.465,11");
@@ -50,7 +50,7 @@ test("los correos traducen códigos y fechas para quien los lee", () => {
 });
 
 test("los avisos colectivos se pueden construir pero no se ofrecen como plantilla", () => {
-  const servicio = new PlantillaCorreoService();
+  const servicio = new PlantillaEmailService();
   assert.ok(!servicio.listar().some((plantilla) => plantilla.clave.startsWith("AVISO")));
   assert.match(
     servicio.construir("AVISO_PAGO", { periodo: "Enero 2027", fechaPago: "2027-01-31" }).asunto,
@@ -68,7 +68,7 @@ test("los avisos colectivos se pueden construir pero no se ofrecen como plantill
 });
 
 test("la plantilla de despido omite la nota vacía y usa el contacto configurado", () => {
-  const mensaje = new PlantillaCorreoService().construir("DESPIDO", {
+  const mensaje = new PlantillaEmailService().construir("DESPIDO", {
     nombre: "Ana Díaz",
     motivo: "Renuncia",
     fecha: "2026-11-30",
@@ -81,7 +81,7 @@ test("la plantilla de despido omite la nota vacía y usa el contacto configurado
 
 test("la vista previa rechaza una plantilla inexistente", () => {
   assert.throws(
-    () => new PlantillaCorreoService().vistaPrevia("NO_EXISTE"),
+    () => new PlantillaEmailService().vistaPrevia("NO_EXISTE"),
     /Plantilla desconocida/,
   );
   assert.equal(escaparHtml("&<>\"'"), "&amp;&lt;&gt;&quot;&#39;");

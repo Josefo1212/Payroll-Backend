@@ -46,8 +46,8 @@ try {
   verificar(disponible.status === 200, "segunda consulta anónima (200)");
   verificar(disponible.body.disponible === true, `username libre ${libre}`);
 
-  const porCorreo = await security.executeMethod(sobre({ email: existente.email }), {});
-  verificar(porCorreo.body.conflictos.includes("email"), "email ocupado detectado");
+  const porEmail = await security.executeMethod(sobre({ email: existente.email }), {});
+  verificar(porEmail.body.conflictos.includes("email"), "email ocupado detectado");
 
   console.log(`REGISTRO DISPONIBILIDAD E2E OK — ${aciertos} comprobaciones.`);
 } finally {

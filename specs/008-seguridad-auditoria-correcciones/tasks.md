@@ -28,7 +28,7 @@ Plan: `specs/008-seguridad-auditoria-correcciones/plan.md`
 
 ### T004 — Crear middlewares de seguridad
 **Prioridad:** ALTA  
-**Archivos:** `src/middlewares/csrf.js`, `src/middlewares/requireCambioClave.js`  
+**Archivos:** `src/middlewares/csrf.js`, `src/middlewares/requirePasswordChange.js`  
 **Descripción:** Crear middlewares reutilizables.  
 **Criterio aceptación:** Archivos creados con exports correctos.  
 **Verificación:** `node --check` de cada archivo.
@@ -42,7 +42,7 @@ Plan: `specs/008-seguridad-auditoria-correcciones/plan.md`
 
 ### T006 — Restricción por debe_cambiar_clave
 **Prioridad:** ALTA  
-**Archivos:** `src/security/Security.js`, `src/middlewares/requireCambioClave.js`  
+**Archivos:** `src/security/Security.js`, `src/middlewares/requirePasswordChange.js`  
 **Descripción:** Si `req.session.debeCambiarClave` true, solo permitir `Session/Session/logout` y `Security/User/cambiarClave`. Otros métodos retornan 403.  
 **Criterio aceptación:** Usuario con bandera no puede ejecutar otros métodos.  
 **Verificación:** Prueba con usuario que tenga debe_cambiar_clave.

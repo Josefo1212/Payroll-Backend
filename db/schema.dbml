@@ -7,11 +7,11 @@
 // v11: se agrega sesion (express-session sobre PostgreSQL, migración 015)
 // v12: se agrega despido y el enum motivo_despido (migración 018)
 // v13: se agrega la recuperación de clave: recuperacion_clave,
-//      intento_recuperacion y notificacion_correo (migración 020)
-// v14: la cola de correos acepta recibos pagados y despidos, con adjunto
+//      intento_recuperacion y notificacion_email (migración 020)
+// v14: la cola de emails acepta recibos pagados y despidos, con adjunto
 //      y deduplicación por referencia (migración 022)
 // v15: trazabilidad de la cola (referencia_tipo, periodo_id, persona_id,
-//      proximo_intento, creado_por) para el centro de correos (migración 023)
+//      proximo_intento, creado_por) para el centro de emails (migración 023)
 // v16: AVISO en tipo_notificación e índice parcial de reclamo de pendientes
 //      (migración 025)
 //
@@ -157,7 +157,7 @@ Enum origen_linea {
   MANUAL
 }
 
-// Estado de un correo en la cola (outbox) que envía el script
+// Estado de un email en la cola (outbox) que envía el script
 Enum estado_notificacion {
   PENDIENTE
   ENVIANDO
@@ -275,19 +275,19 @@ Table recuperacion_clave {
 
 Table intento_recuperacion {
   id bigint [pk, increment]
-  correo varchar(120) [not null]
+  email varchar(120) [not null]
   ip varchar(45)
   creado_en timestamptz [not null, default: `now()`]
 
   indexes {
-    (correo, creado_en) [name: 'idx_intento_recuperacion_correo']
+    (email, creado_en) [name: 'idx_intento_recuperacion_email']
     (ip, creado_en) [name: 'idx_intento_recuperacion_ip']
   }
 
-  Note: 'Control de frecuencia por correo y por IP; no guarda el token.'
+  Note: 'Control de frecuencia por email y por IP; no guarda el token.'
 }
 
-Table notificacion_correo {
+Table notificacion_email {
   id uuid [pk, default: `gen_random_uuid()`]
   tipo tipo_notificacion [not null]
   destinatario varchar(120) [not null, note: 'Siempre persona.email, nunca un parámetro del cliente']
@@ -309,11 +309,11 @@ Table notificacion_correo {
   adjunto bytea
 
   indexes {
-    (estado, creado_en) [name: 'idx_notificacion_correo_estado']
-    (proximo_intento) [name: 'idx_notificacion_correo_proximo', note: 'Parcial donde estado = PENDIENTE; lo usa el worker para reclamar']
-    (periodo_id, estado, creado_en) [name: 'idx_notificacion_correo_periodo']
-    (persona_id, creado_en) [name: 'idx_notificacion_correo_persona']
-    (tipo, referencia_id, destinatario) [name: 'idx_notificacion_correo_referencia', note: 'Único parcial donde referencia_id no es nulo']
+    (estado, creado_en) [name: 'idx_notificacion_email_estado']
+    (proximo_intento) [name: 'idx_notificacion_email_proximo', note: 'Parcial donde estado = PENDIENTE; lo usa el worker para reclamar']
+    (periodo_id, estado, creado_en) [name: 'idx_notificacion_email_periodo']
+    (persona_id, creado_en) [name: 'idx_notificacion_email_persona']
+    (tipo, referencia_id, destinatario) [name: 'idx_notificacion_email_referencia', note: 'Único parcial donde referencia_id no es nulo']
   }
 
   Note: 'Outbox: la escriben los BO en la misma transacción y la envía el worker iniciado en src/index.js. referencia_tipo distingue RECIBO/DESPIDO/RECUPERACION cuando el tipo es genérico.'
@@ -479,7 +479,7 @@ Table contrato {
     (persona_id, estado)
   }
 
-  Note: 'CHECK chk_contrato_fechas: Fecha_fin IS NULL OR Fecha_fin >= Fecha_inicio. Regla de BD: sin dos contratos VIGENTES solapados por persona (EXCLUDE).'
+  Note: 'CHECK chk_contrato_dates: Fecha_fin IS NULL OR Fecha_fin >= Fecha_inicio. Regla de BD: sin dos contratos VIGENTES solapados por persona (EXCLUDE).'
 }
 
 // Historial salarial: un aumento = una fila nueva
@@ -613,7 +613,7 @@ Table periodo_nomina {
     (frecuencia, fecha_inicio, fecha_fin) [unique]
   }
 
-  Note: 'CHECK chk_periodo_fechas: Fecha_fin >= Fecha_inicio. Solo entran personas con contrato de la misma frecuencia.'
+  Note: 'CHECK chk_periodo_dates: Fecha_fin >= Fecha_inicio. Solo entran personas con contrato de la misma frecuencia.'
 }
 
 // Asistencia: horas normales y extra realmente trabajadas (una fila por día)
@@ -688,7 +688,7 @@ Table detalle_recibo {
   recibo_pago_id uuid [not null, ref: > recibo_pago.id]
   concepto_id int [not null, ref: > concepto.id]
   cuota_prestamo_id uuid [unique, ref: > cuota_prestamo.id, note: 'Solo si la línea es el descuento de una cuota']
-  novedad_id uuid [ref: > novedad.id, note: 'Novedad que originó la línea, si aplica']
+  novedad_id uuid [ref: > novedad.id, note: 'Novelty que originó la línea, si aplica']
   concepto_persona_id uuid [ref: > concepto_persona.id, note: 'Bono/deducción recurrente que originó la línea, si aplica']
   parametro_aporte_id int [ref: > parametro_aporte_ley.id, note: 'Congela la tasa de ley usada (deducción o aporte patronal)']
   base_calculo decimal(12,2)
@@ -701,7 +701,7 @@ Table detalle_recibo {
     concepto_id
   }
 
-  Note: 'CHECK chk_origen_unico: como máximo UNA de las 4 columnas de origen (Cuota, Novedad, Concepto_persona, Parametro) tiene valor. Las líneas APORTE_PATRONAL no suman a deducciones ni al neto.'
+  Note: 'CHECK chk_origen_unico: como máximo UNA de las 4 columnas de origen (Cuota, Novelty, Concepto_persona, Parametro) tiene valor. Las líneas APORTE_PATRONAL no suman a deducciones ni al neto.'
 }
 
 // ------------------------------------------
@@ -809,7 +809,7 @@ TableGroup seguridad_identidad {
   refresh_token
   recuperacion_clave
   intento_recuperacion
-  notificacion_correo
+  notificacion_email
 }
 
 TableGroup seguridad_estructura {

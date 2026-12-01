@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Correo } from "../src/bo/Payroll/Correo.js";
+import { Email } from "../src/bo/Payroll/Email.js";
 import { queries } from "../src/bo/Payroll/loader.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -10,38 +10,38 @@ const PERSONA = "22222222-2222-4222-8222-222222222222";
 const PERIODO = "33333333-3333-4333-8333-333333333333";
 const CORREO = "44444444-4444-4444-8444-444444444444";
 
-const crearDb = ({ correoEstado = "FALLIDO", emailDuplicado = false } = {}) => ({
+const crearDb = ({ emailEstado = "FALLIDO", emailDuplicado = false } = {}) => ({
   llamadas: [],
   query: async function (texto, params = []) {
     this.llamadas.push({ texto, params });
     if (texto.startsWith("SAVEPOINT") || texto.startsWith("RELEASE")) {
       return { rows: [] };
     }
-    if (texto === queries.listarCorreos) {
-      return { rows: [{ id: CORREO, estado: correoEstado }] };
+    if (texto === queries.listarEmails) {
+      return { rows: [{ id: CORREO, estado: emailEstado }] };
     }
-    if (texto === queries.contarCorreos) {
+    if (texto === queries.contarEmails) {
       return { rows: [{ total: 1 }] };
     }
-    if (texto === queries.resumenCorreos) {
+    if (texto === queries.resumenEmails) {
       return { rows: [{ estado: "PENDIENTE", total: 3 }] };
     }
-    if (texto === queries.resumenCorreosPorPeriodo) {
+    if (texto === queries.resumenEmailsPorPeriodo) {
       return { rows: [{ periodo_id: PERIODO, estado: "ENVIADO", total: 2 }] };
     }
-    if (texto === queries.findCorreoPorId) {
-      return { rows: [{ id: CORREO, estado: correoEstado }] };
+    if (texto === queries.findEmailPorId) {
+      return { rows: [{ id: CORREO, estado: emailEstado }] };
     }
-    if (texto === queries.findCorreoPorIdDetalle) {
+    if (texto === queries.findEmailPorIdDetalle) {
       return { rows: [{ id: CORREO, destinatario: "ana@ejemplo.test" }] };
     }
-    if (texto === queries.correosPorReferencia) {
+    if (texto === queries.emailsPorReferencia) {
       return {
         rows: [
           {
             id: CORREO,
             referencia_id: params[1][0],
-            estado: correoEstado,
+            estado: emailEstado,
             destinatario: "ana@ejemplo.test",
             asunto: "Notificación de despido — Luis Gómez",
             enviado_en: null,
@@ -50,10 +50,10 @@ const crearDb = ({ correoEstado = "FALLIDO", emailDuplicado = false } = {}) => (
         ],
       };
     }
-    if (texto === queries.reintentarCorreosPorIds) {
+    if (texto === queries.reintentarEmailsPorIds) {
       return { rows: params[0].map((id) => ({ id })) };
     }
-    if (texto === queries.findRecibosParaCorreoPorPeriodo) {
+    if (texto === queries.findRecibosParaEmailPorPeriodo) {
       return {
         rows: [
           {
@@ -84,10 +84,10 @@ const crearDb = ({ correoEstado = "FALLIDO", emailDuplicado = false } = {}) => (
         ],
       };
     }
-    if (texto === queries.reenviarCorreo) {
+    if (texto === queries.reenviarEmail) {
       return { rows: [{ id: CORREO, estado: "PENDIENTE" }] };
     }
-    if (texto === queries.findPersonaParaCorreo) {
+    if (texto === queries.findPersonaParaEmail) {
       return { rows: [{ id: PERSONA, email: "ana@ejemplo.test" }] };
     }
     if (texto === queries.actualizarEmailPersona) {
@@ -98,7 +98,7 @@ const crearDb = ({ correoEstado = "FALLIDO", emailDuplicado = false } = {}) => (
       }
       return { rows: [{ id: PERSONA, email: params[1] }] };
     }
-    if (texto === queries.findDespidoParaCorreo) {
+    if (texto === queries.findDespidoParaEmail) {
       return {
         rows: [
           {
@@ -113,7 +113,7 @@ const crearDb = ({ correoEstado = "FALLIDO", emailDuplicado = false } = {}) => (
         ],
       };
     }
-    if (texto.includes("INSERT INTO notificacion_correo")) {
+    if (texto.includes("INSERT INTO notificacion_email")) {
       return { rows: [{ id: "not-1" }] };
     }
     if (texto === "BEGIN" || texto === "COMMIT" || texto === "ROLLBACK") {
@@ -134,24 +134,24 @@ const crearDb = ({ correoEstado = "FALLIDO", emailDuplicado = false } = {}) => (
   },
 });
 
-const crearBo = (db) => new Correo(db, crearReq({ userID: ID }));
+const crearBo = (db) => new Email(db, crearReq({ userID: ID }));
 
 test("listar valida los filtros y devuelve total", async () => {
   const db = crearDb();
   const resultado = await crearBo(db).listar({ tipo: "RECIBO_PAGO", limite: 5 });
   assert.equal(resultado.total, 1);
-  assert.equal(resultado.correos.length, 1);
+  assert.equal(resultado.emails.length, 1);
   assert.deepEqual(db.llamadas[0].params.slice(0, 5), [
     "RECIBO_PAGO", null, null, null, null,
   ]);
 
   await assert.rejects(
     crearBo(db).listar({ estado: "DESCONOCIDO" }),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
   await assert.rejects(
     crearBo(db).listar({ periodoId: "no-uuid" }),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
 });
 
@@ -161,12 +161,12 @@ test("listar traduce RECUPERACION al enum de la BD y normaliza la salida", async
     llamadas,
     query: async (texto, params = []) => {
       llamadas.push({ texto, params });
-      if (texto === queries.listarCorreos) {
+      if (texto === queries.listarEmails) {
         return {
           rows: [{ id: CORREO, tipo: "RECUPERACION_CLAVE", intentos: "2" }],
         };
       }
-      if (texto === queries.contarCorreos) {
+      if (texto === queries.contarEmails) {
         return { rows: [{ total: 1 }] };
       }
       throw new Error(`Consulta no simulada: ${texto}`);
@@ -175,8 +175,8 @@ test("listar traduce RECUPERACION al enum de la BD y normaliza la salida", async
 
   const resultado = await crearBo(db).listar({ tipo: "RECUPERACION" });
   assert.equal(llamadas[0].params[0], "RECUPERACION_CLAVE");
-  assert.equal(resultado.correos[0].tipo, "RECUPERACION");
-  assert.equal(resultado.correos[0].intentos, 2);
+  assert.equal(resultado.emails[0].tipo, "RECUPERACION");
+  assert.equal(resultado.emails[0].intentos, 2);
 });
 
 test("listar acepta AVISO y lo conserva", async () => {
@@ -201,11 +201,11 @@ test("resumen agrupa por estado y por período", async () => {
   assert.equal(resumen.porPeriodo[0].periodoId, PERIODO);
 });
 
-test("reenviar solo permite correos enviados o fallidos", async () => {
-  const db = crearDb({ correoEstado: "PENDIENTE" });
+test("reenviar solo permite emails enviados o fallidos", async () => {
+  const db = crearDb({ emailEstado: "PENDIENTE" });
   await assert.rejects(
     crearBo(db).reenviar(CORREO),
-    (error) => error instanceof ErrorNegocio && error.status === 409,
+    (error) => error instanceof BusinessError && error.status === 409,
   );
   const db2 = crearDb();
   const reenviado = await crearBo(db2).reenviar(CORREO);
@@ -221,27 +221,27 @@ test("plantillas y vista previa no tocan la base", async () => {
   assert.equal(db.llamadas.length, 0);
 });
 
-test("actualizarEmail valida el correo y traduce el duplicado", async () => {
+test("actualizarEmail valida el email y traduce el duplicado", async () => {
   const actualizado = await crearBo(crearDb()).actualizarEmail(PERSONA, "nuevo@ejemplo.test");
   assert.equal(actualizado.persona.email, "nuevo@ejemplo.test");
 
   await assert.rejects(
-    crearBo(crearDb()).actualizarEmail(PERSONA, "no-es-correo"),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    crearBo(crearDb()).actualizarEmail(PERSONA, "no-es-email"),
+    (error) => error instanceof BusinessError && error.status === 400,
   );
   await assert.rejects(
     crearBo(crearDb({ emailDuplicado: true })).actualizarEmail(PERSONA, "otro@ejemplo.test"),
-    (error) => error instanceof ErrorNegocio && error.status === 409,
+    (error) => error instanceof BusinessError && error.status === 409,
   );
 });
 
-test("enviarCorreoDespido usa el despido como referencia y no duplica el aviso", async () => {
+test("enviarEmailDespido usa el despido como referencia y no duplica el aviso", async () => {
   const db = crearDb();
-  const resultado = await crearBo(db).enviarCorreoDespido(ID, "Entregar credenciales");
+  const resultado = await crearBo(db).enviarEmailDespido(ID, "Entregar credenciales");
   assert.equal(resultado.destinatario, "luis@ejemplo.test");
   assert.match(resultado.asunto, /Notificación de culminación laboral/);
   const insercion = db.llamadas.find((llamada) =>
-    llamada.texto.includes("INSERT INTO notificacion_correo"),
+    llamada.texto.includes("INSERT INTO notificacion_email"),
   );
   assert.equal(insercion.params[7], "DESPIDO");
   assert.equal(insercion.params[4], ID);
@@ -258,21 +258,21 @@ test("el resumen del centro incluye proveedor y contadores", async () => {
   assert.equal(resumen.enviando, 0);
 });
 
-test("la vista previa de pago cuenta quién tiene correo sin encolar", async () => {
+test("la vista previa de pago cuenta quién tiene email sin encolar", async () => {
   const db = crearDb();
   const vista = await crearBo(db).vistaPreviaPagoPeriodo(PERIODO);
   assert.equal(vista.total, 2);
-  assert.equal(vista.conCorreo, 1);
-  assert.equal(vista.sinCorreo, 1);
+  assert.equal(vista.conEmail, 1);
+  assert.equal(vista.sinEmail, 1);
   assert.equal(db.llamadas.some((llamada) => llamada.texto.includes("INSERT INTO")), false);
 });
 
-test("resumenPeriodo devuelve quién no tiene correo con su recibo", async () => {
+test("resumenPeriodo devuelve quién no tiene email con su recibo", async () => {
   const resumen = await crearBo(crearDb()).resumenPeriodo(PERIODO);
   assert.equal(resumen.total, 2);
   assert.equal(resumen.enviados, 2);
   assert.deepEqual(
-    resumen.sinCorreo.map((item) => item.reciboId),
+    resumen.sinEmail.map((item) => item.reciboId),
     ["66666666-6666-4666-8666-666666666666"],
   );
 });
@@ -283,21 +283,21 @@ test("estadoPorReferencia devuelve un mapa por id de recibo o despido", async ()
   assert.equal(estado[ID].notificacionId, CORREO);
   await assert.rejects(
     crearBo(crearDb()).estadoPorReferencia("OTRO", [ID]),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
 });
 
-test("ver expone el detalle de un correo", async () => {
-  const correo = await crearBo(crearDb()).ver(CORREO);
-  assert.equal(correo.destinatario, "ana@ejemplo.test");
+test("ver expone el detalle de un email", async () => {
+  const email = await crearBo(crearDb()).ver(CORREO);
+  assert.equal(email.destinatario, "ana@ejemplo.test");
 });
 
 test("enviarPrueba exige Superusuario", async () => {
   await assert.rejects(
     crearBo(crearDb()).enviarPrueba("prueba@ejemplo.test"),
-    (error) => error instanceof ErrorNegocio && error.status === 403,
+    (error) => error instanceof BusinessError && error.status === 403,
   );
-  const superusuario = new Correo(
+  const superusuario = new Email(
     crearDb(),
     crearReq({ userID: ID, detallesPerfiles: [{ nombre: "Superusuario" }] }),
   );

@@ -5,7 +5,7 @@ import { Admin } from "../src/bo/Security/Admin.js";
 import { User } from "../src/bo/Security/User.js";
 import { queries } from "../src/bo/Security/loader.js";
 import { llaveMetodo } from "../src/services/PermissionKeyService.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const dbOriginal = security.db;
@@ -297,7 +297,7 @@ test("crearPerfil inserta el perfil y sus seis permisos base", async () => {
 test("crearPerfil rechaza un nombre repetido sin distinguir mayúsculas", async () => {
   await assert.rejects(
     () => admin.crearPerfil("empleado", "Duplicado"),
-    (error) => error instanceof ErrorNegocio && error.status === 409,
+    (error) => error instanceof BusinessError && error.status === 409,
   );
 
   assert.equal(
@@ -321,7 +321,7 @@ test("crearPerfil valida nombre y descripción antes de tocar la base", async ()
   for (const [nombre, descripcion] of casos) {
     await assert.rejects(
       () => admin.crearPerfil(nombre, descripcion),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `crearPerfil(${String(nombre)}, ${String(descripcion).slice(0, 10)})`,
     );
   }
@@ -344,7 +344,7 @@ test("editarPerfil no permite renombrar Superusuario", async () => {
   await assert.rejects(
     () => admin.editarPerfil(1, "Super", "Acceso total"),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 409 &&
       /no se puede renombrar/.test(error.message),
   );
@@ -366,7 +366,7 @@ test("editarPerfil sí permite cambiar la descripción de Superusuario", async (
 test("editarPerfil rechaza un nombre que ya usa otro perfil", async () => {
   await assert.rejects(
     () => admin.editarPerfil(3, "administrador", "Choque"),
-    (error) => error instanceof ErrorNegocio && error.status === 409,
+    (error) => error instanceof BusinessError && error.status === 409,
   );
 
   assert.equal(perfilPorId(estado, 3).nombre_perfil, "Empleado");
@@ -375,11 +375,11 @@ test("editarPerfil rechaza un nombre que ya usa otro perfil", async () => {
 test("editarPerfil y cambiarEstadoPerfil responden 404 si el perfil no existe", async () => {
   await assert.rejects(
     () => admin.editarPerfil(99, "Nuevo", ""),
-    (error) => error instanceof ErrorNegocio && error.status === 404,
+    (error) => error instanceof BusinessError && error.status === 404,
   );
   await assert.rejects(
     () => admin.cambiarEstadoPerfil(99, false),
-    (error) => error instanceof ErrorNegocio && error.status === 404,
+    (error) => error instanceof BusinessError && error.status === 404,
   );
 });
 
@@ -394,7 +394,7 @@ test("cambiarEstadoPerfil no permite desactivar Superusuario", async () => {
   await assert.rejects(
     () => admin.cambiarEstadoPerfil(1, false),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 409 &&
       /no se puede desactivar/.test(error.message),
   );
@@ -423,7 +423,7 @@ test("cambiarEstadoPerfil exige un booleano", async () => {
   for (const valor of ["true", 1, 0, null, undefined]) {
     await assert.rejects(
       () => admin.cambiarEstadoPerfil(3, valor),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `activo ${String(valor)}`,
     );
   }
@@ -453,13 +453,13 @@ test("establecerPerfilesUsuario valida UUID y arreglo de perfiles", async () => 
 
   await assert.rejects(
     () => usuario.establecerPerfilesUsuario("no-es-uuid", [1]),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
 
   for (const perfiles of [[], [0], ["2"], [1.5], [99], [4], "x", null]) {
     await assert.rejects(
       () => usuario.establecerPerfilesUsuario(UUID_OTRO, perfiles),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `perfiles ${JSON.stringify(perfiles)}`,
     );
   }
@@ -471,7 +471,7 @@ test("establecerPerfilesUsuario responde 404 si el usuario no existe", async () 
 
   await assert.rejects(
     () => usuario.establecerPerfilesUsuario(inexistente, [1]),
-    (error) => error instanceof ErrorNegocio && error.status === 404,
+    (error) => error instanceof BusinessError && error.status === 404,
   );
 });
 
@@ -481,7 +481,7 @@ test("establecerPerfilesUsuario impide a un no Superusuario asignar privilegiado
   await assert.rejects(
     () => usuario.establecerPerfilesUsuario(UUID_OTRO, [1]),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 403 &&
       /Solo Superusuario/.test(error.message),
   );
@@ -510,12 +510,12 @@ test("listarPerfilesUsuario valida el UUID y el usuario existente", async () => 
 
   await assert.rejects(
     () => usuario.listarPerfilesUsuario("no-es-uuid"),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
 
   await assert.rejects(
     () => usuario.listarPerfilesUsuario("99999999-9999-4999-8999-999999999999"),
-    (error) => error instanceof ErrorNegocio && error.status === 404,
+    (error) => error instanceof BusinessError && error.status === 404,
   );
 });
 
@@ -527,7 +527,7 @@ test("establecerPerfilesUsuario no deja el sistema sin superusuarios", async () 
   await assert.rejects(
     () => usuario.establecerPerfilesUsuario(UUID_SOLO, [3]),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 409 &&
       /sin usuarios activos con perfil Superusuario/.test(error.message),
   );

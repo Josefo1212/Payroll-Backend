@@ -2,14 +2,14 @@ import { queries } from "./loader.js";
 // Los refresh tokens son del subsistema Session: se reutiliza su consulta en
 // vez de duplicar el SQL de revocación en dos queries.yaml.
 import { queries as sessionQueries } from "../Session/loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { passwordService } from "../../services/PasswordService.js";
 import { tokenService } from "../../services/TokenService.js";
-import { textoService } from "../../services/TextoService.js";
+import { textoService } from "../../services/TextService.js";
 import {
-  normalizarCorreo,
-  validarCorreo,
-} from "../../services/NotificacionService.js";
+  normalizarEmail,
+  validarEmail,
+} from "../../services/NotificationService.js";
 import { crearLimiteDeConsultas } from "../../middlewares/rateLimit.js";
 import { CORREO_MAX } from "../../config/security.js";
 
@@ -49,12 +49,12 @@ const opcionalTexto = textoService.opcional;
 const validarFecha = (valor, campo, { obligatoria = false } = {}) => {
   if (valor === undefined || valor === null || valor === "") {
     if (obligatoria) {
-      throw new ErrorNegocio(`El campo ${campo} es obligatorio.`, 400);
+      throw new BusinessError(`El campo ${campo} es obligatorio.`, 400);
     }
     return null;
   }
   if (typeof valor !== "string" || !FECHA_ISO.test(valor)) {
-    throw new ErrorNegocio(
+    throw new BusinessError(
       `El campo ${campo} debe tener formato AAAA-MM-DD.`,
       400,
     );
@@ -67,7 +67,7 @@ const validarFecha = (valor, campo, { obligatoria = false } = {}) => {
     fecha.getUTCMonth() === mes - 1 &&
     fecha.getUTCDate() === dia;
   if (!valida) {
-    throw new ErrorNegocio(`El campo ${campo} no es una fecha válida.`, 400);
+    throw new BusinessError(`El campo ${campo} no es una fecha válida.`, 400);
   }
   return valor;
 };
@@ -77,7 +77,7 @@ const validarOpcion = (valor, campo, permitidos) => {
     return null;
   }
   if (!permitidos.has(valor)) {
-    throw new ErrorNegocio(
+    throw new BusinessError(
       `El campo ${campo} debe ser uno de: ${[...permitidos].join(", ")}.`,
       400,
     );
@@ -85,7 +85,7 @@ const validarOpcion = (valor, campo, permitidos) => {
   return valor;
 };
 
-const validarEmail = (valor) => validarCorreo(valor, { opcional: true });
+const validarEmail = (valor) => validarEmail(valor, { opcional: true });
 
 // Estas dos validaciones las comparte el registro con la consulta temprana de
 // disponibilidad: si el formulario avisa "ocupado" pero el alta responde 400
@@ -94,7 +94,7 @@ const validarCedula = (valor) => exigirTexto(valor, "cedula", 20);
 const validarUsername = (valor) => {
   const nombre = exigirTexto(valor, "username", 60);
   if (!USERNAME.test(nombre)) {
-    throw new ErrorNegocio(
+    throw new BusinessError(
       "El username solo admite letras, números, punto, guion y guion bajo.",
       400,
     );
@@ -105,13 +105,13 @@ const validarUsername = (valor) => {
 };
 
 export const normalizarUsername = validarUsername;
-export const normalizarEmail = (valor) => normalizarCorreo(valor);
+export const normalizarEmail = (valor) => normalizarEmail(valor);
 
 // Forma única para el 200 de disponibilidad y para el 409 de registrar: el
 // front consume `campos` sin adivinar qué consulta originó el conflicto.
 const MENSAJES_OCUPADO = {
   cedula: "Ya existe una persona con esa cédula.",
-  email: "Ya existe una persona con ese correo.",
+  email: "Ya existe una persona con ese email.",
   username: "Ya existe un usuario con ese nombre de usuario.",
 };
 
@@ -154,7 +154,7 @@ export class User {
   async verificarDisponibilidad(datos = {}) {
     const permitido = limiteDisponibilidad.consultar(this.#req);
     if (!permitido.permitido) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `Demasiadas consultas de disponibilidad. Vuelve a intentar en ${permitido.reintentarEn} segundos.`,
         429,
       );
@@ -171,7 +171,7 @@ export class User {
       valores.email = validarEmail(email);
     }
     if (Object.keys(valores).length === 0) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "Indica username, cedula o email para verificar su disponibilidad.",
         400,
       );
@@ -238,29 +238,29 @@ export class User {
     const perfilesAsignados = [...new Set(solicitados)];
 
     if (perfilesAsignados.length === 0) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "Debe asignarse al menos un perfil al usuario.",
         400,
       );
     }
 
     if (!perfilesAsignados.every((id) => Number.isInteger(id) && id > 0)) {
-      throw new ErrorNegocio("Los perfiles deben ser ids enteros positivos.", 400);
+      throw new BusinessError("Los perfiles deben ser ids enteros positivos.", 400);
     }
 
     let motivoSalario = null;
     if (laboral) {
       if (!laboral.cargo_id || !laboral.fecha_inicio || !laboral.tipo_pago || !laboral.frecuencia_pago || laboral.monto === undefined || laboral.monto === null) {
-        throw new ErrorNegocio("Datos laborales incompletos: cargo_id, fecha_inicio, tipo_pago, frecuencia_pago y monto son obligatorios.", 400);
+        throw new BusinessError("Datos laborales incompletos: cargo_id, fecha_inicio, tipo_pago, frecuencia_pago y monto son obligatorios.", 400);
       }
       if (!["POR_HORA", "SALARIO_FIJO"].includes(laboral.tipo_pago)) {
-        throw new ErrorNegocio("tipo_pago inválido. Debe ser POR_HORA o SALARIO_FIJO.", 400);
+        throw new BusinessError("tipo_pago inválido. Debe ser POR_HORA o SALARIO_FIJO.", 400);
       }
       if (!["SEMANAL", "QUINCENAL", "MENSUAL"].includes(laboral.frecuencia_pago)) {
-        throw new ErrorNegocio("frecuencia_pago inválido. Debe ser SEMANAL, QUINCENAL o MENSUAL.", 400);
+        throw new BusinessError("frecuencia_pago inválido. Debe ser SEMANAL, QUINCENAL o MENSUAL.", 400);
       }
       if (!(Number(laboral.monto) > 0)) {
-        throw new ErrorNegocio("El monto del salario debe ser mayor que cero.", 400);
+        throw new BusinessError("El monto del salario debe ser mayor que cero.", 400);
       }
       validarFecha(laboral.fecha_inicio, "laboral.fecha_inicio", { obligatoria: true });
       validarFecha(laboral.fecha_fin, "laboral.fecha_fin");
@@ -270,7 +270,7 @@ export class User {
       if (laboral.horas_semanales != null) {
         const horas = Number(laboral.horas_semanales);
         if (!Number.isFinite(horas) || horas <= 0 || horas > 168) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "laboral.horas_semanales debe estar entre 0 y 168.",
             400,
           );
@@ -304,7 +304,7 @@ export class User {
             : conflictos.every((campo) => campo !== "username")
               ? "Ya existe una persona con esa cédula o email."
               : "Ya existe una persona o usuario con esos datos.";
-          throw new ErrorNegocio(mensaje, 409, detalles);
+          throw new BusinessError(mensaje, 409, detalles);
         }
 
         const perfilesActivos = await cliente.query(
@@ -312,7 +312,7 @@ export class User {
           [perfilesAsignados],
         );
         if (perfilesActivos.rows.length !== perfilesAsignados.length) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "Algún perfil no existe o está inactivo.",
             400,
           );
@@ -323,7 +323,7 @@ export class User {
         if (laboral) {
           const cargo = await cliente.query(queries.findCargoById, [Number(laboral.cargo_id)]);
           if (cargo.rows.length === 0 || cargo.rows[0].activo === false) {
-            throw new ErrorNegocio("El cargo indicado no existe o está inactivo.", 400);
+            throw new BusinessError("El cargo indicado no existe o está inactivo.", 400);
           }
         }
 
@@ -380,7 +380,7 @@ export class User {
       });
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Datos duplicados: cédula, email o username ya registrados.", 409);
+        throw new BusinessError("Datos duplicados: cédula, email o username ya registrados.", 409);
       }
       throw error;
     }
@@ -388,30 +388,30 @@ export class User {
 
   async establecerPerfilesUsuario(usuarioId, perfiles) {
     if (typeof usuarioId !== "string" || !UUID.test(usuarioId.trim())) {
-      throw new ErrorNegocio("usuarioId debe ser un UUID válido.", 400);
+      throw new BusinessError("usuarioId debe ser un UUID válido.", 400);
     }
     const id = usuarioId.trim();
 
     if (!Array.isArray(perfiles)) {
-      throw new ErrorNegocio("perfiles debe ser un arreglo de ids.", 400);
+      throw new BusinessError("perfiles debe ser un arreglo de ids.", 400);
     }
 
     const ids = [...new Set(perfiles)];
     if (ids.length === 0) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "Debe asignarse al menos un perfil al usuario.",
         400,
       );
     }
 
     if (!ids.every((valor) => Number.isInteger(valor) && valor > 0)) {
-      throw new ErrorNegocio("Los perfiles deben ser ids enteros positivos.", 400);
+      throw new BusinessError("Los perfiles deben ser ids enteros positivos.", 400);
     }
 
     return this.#db.transaction(async (cliente) => {
       const usuario = await cliente.query(queries.findUsuarioById, [id]);
       if (usuario.rows.length === 0) {
-        throw new ErrorNegocio("El usuario no existe.", 404);
+        throw new BusinessError("El usuario no existe.", 404);
       }
 
       const perfilesActivos = await cliente.query(
@@ -419,7 +419,7 @@ export class User {
         [ids],
       );
       if (perfilesActivos.rows.length !== ids.length) {
-        throw new ErrorNegocio("Algún perfil no existe o está inactivo.", 400);
+        throw new BusinessError("Algún perfil no existe o está inactivo.", 400);
       }
 
       await this.#validarPrivilegios(cliente, perfilesActivos.rows);
@@ -438,7 +438,7 @@ export class User {
           [id],
         );
         if (Number(otros.rows[0]?.total ?? 0) === 0) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "No se puede dejar el sistema sin usuarios activos con perfil Superusuario.",
             409,
           );
@@ -462,11 +462,11 @@ export class User {
   async cambiarClave(actual, nueva) {
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
 
     if (typeof actual !== "string" || actual === "") {
-      throw new ErrorNegocio("La contraseña actual es obligatoria.", 400);
+      throw new BusinessError("La contraseña actual es obligatoria.", 400);
     }
 
     passwordService.validar(nueva);
@@ -476,12 +476,12 @@ export class User {
     ]);
     const usuario = rows[0];
     if (!usuario) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
 
     const coincide = await passwordService.verificar(actual, usuario.password_hash);
     if (!coincide) {
-      throw new ErrorNegocio("La contraseña actual es incorrecta.", 401);
+      throw new BusinessError("La contraseña actual es incorrecta.", 401);
     }
 
     const reutilizaActual = await passwordService.verificar(
@@ -489,7 +489,7 @@ export class User {
       usuario.password_hash,
     );
     if (reutilizaActual) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "La nueva contraseña debe ser distinta de la actual.",
         400,
       );
@@ -540,13 +540,13 @@ export class User {
 
   async listarPerfilesUsuario(usuarioId) {
     if (typeof usuarioId !== "string" || !UUID.test(usuarioId.trim())) {
-      throw new ErrorNegocio("usuarioId debe ser un UUID válido.", 400);
+      throw new BusinessError("usuarioId debe ser un UUID válido.", 400);
     }
     const id = usuarioId.trim();
 
     const usuario = await this.#db.query(queries.findUsuarioById, [id]);
     if (usuario.rows.length === 0) {
-      throw new ErrorNegocio("El usuario no existe.", 404);
+      throw new BusinessError("El usuario no existe.", 404);
     }
 
     const { rows } = await this.#db.query(queries.findPerfilesDeUsuario, [id]);
@@ -591,7 +591,7 @@ export class User {
       return;
     }
 
-    throw new ErrorNegocio(
+    throw new BusinessError(
       "Solo Superusuario puede asignar los perfiles Superusuario, Administrador o GerenteRRHH.",
       403,
     );

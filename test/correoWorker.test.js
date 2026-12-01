@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CorreoWorker,
+  EmailWorker,
   SQL_RECUPERAR,
   SQL_RECLAMAR,
   SQL_MARCAR,
   SQL_CONTAR,
-} from "../src/services/CorreoWorker.js";
+} from "../src/services/EmailWorker.js";
 import { queries } from "../src/bo/Payroll/loader.js";
-import { reciboPdfService } from "../src/services/ReciboPdfService.js";
+import { reciboPdfService } from "../src/services/ReceiptPdfService.js";
 
 const CORREO = {
   id: "99999999-9999-4999-8999-999999999999",
@@ -47,7 +47,7 @@ const crearServicio = ({
 
 let mensajes = [];
 
-const crearDb = ({ correos = [CORREO], recibo = true } = {}) => {
+const crearDb = ({ emails = [CORREO], recibo = true } = {}) => {
   const llamadas = [];
   const marcados = [];
   const db = {
@@ -59,7 +59,7 @@ const crearDb = ({ correos = [CORREO], recibo = true } = {}) => {
         return { rows: [], rowCount: 0 };
       }
       if (texto === SQL_RECLAMAR) {
-        return { rows: correos.map((correo) => ({ ...correo })) };
+        return { rows: emails.map((email) => ({ ...email })) };
       }
       if (texto === SQL_MARCAR) {
         marcados.push(params);
@@ -98,7 +98,7 @@ test("SQL_MARCAR castea el enum de estado para PostgreSQL", () => {
 test("el worker recupera ENVIANDO atascados y pasa los filtros al reclamo", async () => {
   mensajes = [];
   const db = crearDb();
-  const worker = new CorreoWorker({ baseDatos: db, servicio: crearServicio() });
+  const worker = new EmailWorker({ baseDatos: db, servicio: crearServicio() });
   const resultado = await worker.procesarAhora({
     periodoId: CORREO.periodo_id,
     ids: [CORREO.id],
@@ -119,7 +119,7 @@ test("el PDF se genera al enviar y se adjunta al mensaje", async () => {
   const original = reciboPdfService.generar;
   reciboPdfService.generar = async () => Buffer.from("%PDF-1.4");
   try {
-    const worker = new CorreoWorker({ baseDatos: db, servicio: crearServicio() });
+    const worker = new EmailWorker({ baseDatos: db, servicio: crearServicio() });
     await worker.procesarAhora();
     assert.equal(mensajes[0].adjuntos.length, 1);
     assert.equal(mensajes[0].adjuntos[0].filename, "recibo-periodo.pdf");
@@ -134,7 +134,7 @@ test("si el envío falla, queda PENDIENTE con backoff y error saneado", async ()
   const original = console.error;
   console.error = () => {};
   try {
-    const worker = new CorreoWorker({
+    const worker = new EmailWorker({
       baseDatos: db,
       servicio: crearServicio({ fallar: true }),
     });
@@ -152,7 +152,7 @@ test("si el envío falla, queda PENDIENTE con backoff y error saneado", async ()
 test("sin PDF disponible se envía igual y se anota en ultimo_error", async () => {
   mensajes = [];
   const db = crearDb({ recibo: false });
-  const worker = new CorreoWorker({ baseDatos: db, servicio: crearServicio() });
+  const worker = new EmailWorker({ baseDatos: db, servicio: crearServicio() });
   await worker.procesarAhora();
   assert.equal(mensajes[0].adjuntos.length, 0);
   assert.match(db.marcados[0][3] ?? "", /No se encontró el recibo para el PDF/);
@@ -167,7 +167,7 @@ test("si no hay proveedor configurado no se reclama nada", async () => {
   const original = console.warn;
   console.warn = () => {};
   try {
-    const worker = new CorreoWorker({ baseDatos: db, servicio });
+    const worker = new EmailWorker({ baseDatos: db, servicio });
     const resultado = await worker.procesarAhora();
     assert.equal(resultado.enviados, 0);
     assert.equal(db.llamadas.some((llamada) => llamada.texto === SQL_RECLAMAR), false);

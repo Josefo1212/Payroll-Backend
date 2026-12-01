@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Receipt } from "../src/bo/Payroll/Receipt.js";
-import { reciboPdfService } from "../src/services/ReciboPdfService.js";
+import { reciboPdfService } from "../src/services/ReceiptPdfService.js";
 import { queries } from "../src/bo/Payroll/loader.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const RECIBO_ID = "55555555-5555-4555-8555-555555555555";
@@ -158,7 +158,7 @@ test("un empleado no descarga el recibo de otra persona", async () => {
   await assert.rejects(
     () => new Receipt(db, req).generarPdf(RECIBO_ID),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 403 &&
       /No autorizado/.test(error.message),
   );
@@ -170,7 +170,7 @@ test("generarPdf exige recibo_id y recibo existente", async () => {
   await assert.rejects(
     () => receipt.generarPdf("  "),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 400 &&
       /recibo_id/.test(error.message),
   );
@@ -179,7 +179,7 @@ test("generarPdf exige recibo_id y recibo existente", async () => {
   await assert.rejects(
     () => sinFila.generarPdf(RECIBO_ID),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 404 &&
       /no existe/.test(error.message),
   );

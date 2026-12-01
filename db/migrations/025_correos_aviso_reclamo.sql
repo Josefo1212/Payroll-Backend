@@ -1,5 +1,5 @@
 -- ==========================================================
--- Migración 025 — AVISO en la cola de correos e índice de reclamo
+-- Migración 025 — AVISO en la cola de emails e índice de reclamo
 --
 -- El front filtra la cola por AVISO (avisos colectivos) y por RECUPERACION,
 -- que el BO traduce al valor real del enum RECUPERACION_CLAVE. El enum de la
@@ -16,8 +16,8 @@ BEGIN;
 
 -- El worker reclama los pendientes ordenando por proximo_intento; sin este
 -- índice parcial escanea toda la cola en cada pasada.
-CREATE INDEX IF NOT EXISTS idx_notificacion_correo_proximo
-  ON notificacion_correo (proximo_intento)
+CREATE INDEX IF NOT EXISTS idx_notificacion_email_proximo
+  ON notificacion_email (proximo_intento)
   WHERE estado = 'PENDIENTE';
 
 COMMIT;

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CORREO_MAX, MENSAJE_CORREO_INVALIDO } from "../src/config/security.js";
-import { validarCorreo } from "../src/services/NotificacionService.js";
+import { validarEmail } from "../src/services/NotificationService.js";
 import { User } from "../src/bo/Security/User.js";
 import { Recovery } from "../src/bo/Session/Recovery.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 
 const dbQueRevienta = {
   query: async () => {
@@ -21,7 +21,7 @@ const esperar400 = async (promesa) => {
   await assert.rejects(
     promesa,
     (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 400);
       assert.equal(error.message, MENSAJE_CORREO_INVALIDO);
       return true;
@@ -29,14 +29,14 @@ const esperar400 = async (promesa) => {
   );
 };
 
-test("el límite de correo vive en un único lugar", () => {
+test("el límite de email vive en un único lugar", () => {
   assert.equal(CORREO_MAX, 120);
   assert.equal(CORREO_LARGO.length, 121);
-  assert.equal(validarCorreo("ana@ejemplo.test"), "ana@ejemplo.test");
-  assert.equal(validarCorreo(null, { opcional: true }), null);
+  assert.equal(validarEmail("ana@ejemplo.test"), "ana@ejemplo.test");
+  assert.equal(validarEmail(null, { opcional: true }), null);
 });
 
-test("User.registrar rechaza el correo de 121 caracteres con el mensaje común", async () => {
+test("User.registrar rechaza el email de 121 caracteres con el mensaje común", async () => {
   const usuario = new User(dbQueRevienta, {});
   await esperar400(
     usuario.registrar({
@@ -51,7 +51,7 @@ test("User.registrar rechaza el correo de 121 caracteres con el mensaje común",
   );
 });
 
-test("Recovery.solicitar rechaza el correo de 121 caracteres con el mensaje común", async () => {
+test("Recovery.solicitar rechaza el email de 121 caracteres con el mensaje común", async () => {
   const recovery = new Recovery(dbQueRevienta, { ip: "127.0.0.1" });
   await esperar400(recovery.solicitar(CORREO_LARGO));
 });

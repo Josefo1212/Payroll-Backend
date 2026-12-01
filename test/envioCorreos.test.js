@@ -10,7 +10,7 @@ import {
   mensajeSmtp,
   debeReintentar,
   retardo,
-} from "../src/services/CorreoEnvioService.js";
+} from "../src/services/EmailDeliveryService.js";
 
 const CORREO = {
   destinatario: "luis@ejemplo.test",

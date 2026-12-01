@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hours } from "../src/bo/Payroll/Hours.js";
 import { queries } from "../src/bo/Payroll/loader.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const USUARIO_ID = "11111111-1111-4111-8111-111111111111";
@@ -75,7 +75,7 @@ const llamadasDe = (db, consulta) =>
 
 const rechazaCon = async (promesa, status, fragmento) => {
   await assert.rejects(promesa, (error) => {
-    assert.ok(error instanceof ErrorNegocio, `esperaba ErrorNegocio, llegó ${error?.name}`);
+    assert.ok(error instanceof BusinessError, `esperaba BusinessError, llegó ${error?.name}`);
     assert.equal(error.status, status);
     if (fragmento) {
       assert.match(error.message, new RegExp(fragmento, "i"));

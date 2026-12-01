@@ -1,43 +1,43 @@
 import { queries } from "../bo/Session/loader.js";
 import { CORREO_MAX, MENSAJE_CORREO_INVALIDO } from "../config/security.js";
-import { ErrorNegocio } from "../errors/ErrorNegocio.js";
+import { BusinessError } from "../errors/BusinessError.js";
 
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const SAVEPOINT = "notificacion_correo";
+const SAVEPOINT = "notificacion_email";
 
-export const normalizarCorreo = (valor) =>
+export const normalizarEmail = (valor) =>
   typeof valor === "string" ? valor.trim().toLowerCase() : "";
 
-export const esCorreoValido = (valor) => {
-  const correo = normalizarCorreo(valor);
-  return correo.length > 0 && correo.length <= CORREO_MAX && CORREO.test(correo);
+export const esEmailValido = (valor) => {
+  const email = normalizarEmail(valor);
+  return email.length > 0 && email.length <= CORREO_MAX && CORREO.test(email);
 };
 
-export const validarCorreo = (valor, { opcional = false } = {}) => {
-  const correo = normalizarCorreo(valor);
-  if (!correo) {
+export const validarEmail = (valor, { opcional = false } = {}) => {
+  const email = normalizarEmail(valor);
+  if (!email) {
     if (opcional) {
       return null;
     }
-    throw new ErrorNegocio(MENSAJE_CORREO_INVALIDO, 400);
+    throw new BusinessError(MENSAJE_CORREO_INVALIDO, 400);
   }
-  if (!esCorreoValido(correo)) {
-    throw new ErrorNegocio(MENSAJE_CORREO_INVALIDO, 400);
+  if (!esEmailValido(email)) {
+    throw new BusinessError(MENSAJE_CORREO_INVALIDO, 400);
   }
-  return correo;
+  return email;
 };
 
 // Los avisos colectivos llegan de una consulta con una fila por persona (y
-// otra por perfil de gestor). Se deduplican por correo normalizado para que
+// otra por perfil de gestor). Se deduplican por email normalizado para que
 // RRHH con varios perfiles reciba un solo mensaje.
 export const destinatariosUnicos = (filas = [], excluirPersonaId = null) => {
   const vistos = new Set();
   return filas.reduce((destinatarios, fila) => {
     const personaId = fila.persona_id ?? fila.id ?? null;
-    const destinatario = normalizarCorreo(fila.email ?? fila.destinatario);
+    const destinatario = normalizarEmail(fila.email ?? fila.destinatario);
     if (
       (excluirPersonaId && personaId === excluirPersonaId) ||
-      !esCorreoValido(destinatario) ||
+      !esEmailValido(destinatario) ||
       vistos.has(destinatario)
     ) {
       return destinatarios;
@@ -72,10 +72,10 @@ export const cuerpoHtml = (cuerpo, asunto = "") => {
   return `<!doctype html><html lang="es"><body>${titulo}${parrafos}</body></html>`;
 };
 
-class NotificacionService {
+class NotificationService {
   encolar = async (cliente, datos, preparar = null, opciones = {}) => {
-    const destinatario = normalizarCorreo(datos.destinatario);
-    if (!esCorreoValido(destinatario)) {
+    const destinatario = normalizarEmail(datos.destinatario);
+    if (!esEmailValido(destinatario)) {
       return false;
     }
 
@@ -117,7 +117,7 @@ class NotificacionService {
           );
         }
       }
-      console.error("No se pudo encolar el correo:", {
+      console.error("No se pudo encolar el email:", {
         tipo: datos.tipo,
         referenciaId: datos.referenciaId,
         motivo: error?.message ?? error,
@@ -127,7 +127,7 @@ class NotificacionService {
   };
 
   // Encuela el mismo aviso a cada destinatario con una plantilla distinta
-  // (el saludo lleva el nombre de quien recibe el correo). Un fallo puntual
+  // (el saludo lleva el nombre de quien recibe el email). Un fallo puntual
   // no revierte la operación que originó el aviso: `encolar` ya usa savepoints.
   encolarColectivo = async (
     cliente,
@@ -166,4 +166,4 @@ class NotificacionService {
   };
 }
 
-export const notificacionService = new NotificacionService();
+export const notificacionService = new NotificationService();

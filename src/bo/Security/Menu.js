@@ -1,5 +1,5 @@
 import { security } from "../../security/Security.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 
 export class Menu {
   #req;
@@ -36,7 +36,7 @@ export class Menu {
     const id = Number(perfilId);
 
     if (!Number.isInteger(id) || id <= 0) {
-      throw new ErrorNegocio("perfilId debe ser un entero positivo.", 400);
+      throw new BusinessError("perfilId debe ser un entero positivo.", 400);
     }
 
     // Sin sesión no hay perfil que validar: el menú anónimo es vacío.
@@ -45,7 +45,7 @@ export class Menu {
     }
 
     if (!profiles.includes(id)) {
-      throw new ErrorNegocio("El perfil no pertenece a la sesión.", 403);
+      throw new BusinessError("El perfil no pertenece a la sesión.", 403);
     }
 
     return security.getOptionsByProfiles([id]).map(

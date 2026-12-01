@@ -2,7 +2,7 @@ import express from "express";
 import { db } from "../database/Database.js";
 import { Session } from "../bo/Session/Session.js";
 import { Token } from "../bo/Session/Token.js";
-import { ErrorNegocio } from "../errors/ErrorNegocio.js";
+import { BusinessError } from "../errors/BusinessError.js";
 import { crearLimiteDeFallos } from "../middlewares/rateLimit.js";
 import {
   MAX_FALLOS_LOGIN_POR_IP,
@@ -23,7 +23,7 @@ authRoutes.post("/login", limitarFallosLogin, async (req, res) => {
     const resultado = await session.login(username, password);
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof ErrorNegocio) {
+    if (error instanceof BusinessError) {
       return res.status(error.status).json({ error: error.message });
     }
     throw error;
@@ -36,7 +36,7 @@ authRoutes.post("/logout", async (req, res) => {
     const resultado = await session.logout();
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof ErrorNegocio) {
+    if (error instanceof BusinessError) {
       return res.status(error.status).json({ error: error.message });
     }
     throw error;
@@ -49,7 +49,7 @@ authRoutes.post("/refresh", async (req, res) => {
     const resultado = await token.refresh();
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof ErrorNegocio) {
+    if (error instanceof BusinessError) {
       return res.status(error.status).json({ error: error.message });
     }
     throw error;
@@ -66,7 +66,7 @@ authRoutes.get("/me", async (req, res) => {
     }
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof ErrorNegocio) {
+    if (error instanceof BusinessError) {
       return res.status(error.status).json({ error: error.message });
     }
     throw error;

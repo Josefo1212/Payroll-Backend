@@ -11,7 +11,7 @@ const MAX_ENTRADAS = 5_000;
 // `ahora` se inyecta para poder probar el paso del tiempo sin esperar.
 // Limita consultas de lectura por usuario (o por IP en el registro anónimo).
 // A diferencia del limitador de fallos, aquí se cuenta cada petición: la
-// disponibilidad revela si una cédula/correo/username está ocupado y no debe
+// disponibilidad revela si una cédula/email/username está ocupado y no debe
 // poder usarse como directorio. Se usa desde el BO porque /execute es una
 // sola ruta para todos los métodos.
 export const crearLimiteDeConsultas = ({

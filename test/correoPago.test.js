@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Period } from "../src/bo/Payroll/Period.js";
 import { queries } from "../src/bo/Payroll/loader.js";
 import { queries as sessionQueries } from "../src/bo/Session/loader.js";
-import { notificacionService, cuerpoHtml } from "../src/services/NotificacionService.js";
+import { notificacionService, cuerpoHtml } from "../src/services/NotificationService.js";
 import { crearReq } from "./helpers.js";
 
 const PERIODO_ID = "33333333-3333-4333-8333-333333333333";
@@ -98,7 +98,7 @@ function crearDb({
       if (texto === queries.updatePeriodoEstado) {
         return { rows: [{ ...PERIODO, estado: "PAGADO" }] };
       }
-      if (texto === queries.findRecibosParaCorreoPorPeriodo) {
+      if (texto === queries.findRecibosParaEmailPorPeriodo) {
         return { rows: RECIBOS };
       }
       if (texto === queries.destinatariosAvisoColectivo) {
@@ -159,7 +159,7 @@ function crearDb({
 const crearPeriodo = (db) =>
   new Period(db, crearReq({ userID: USUARIO_ID }));
 
-test("pagar encola un correo con referencias y omite los que no tienen email", async () => {
+test("pagar encola un email con referencias y omite los que no tienen email", async () => {
   const db = crearDb();
   const resultado = await crearPeriodo(db).pagar(
     PERIODO_ID,
@@ -172,7 +172,7 @@ test("pagar encola un correo con referencias y omite los que no tienen email", a
   assert.equal(resultado.omitidos, 1);
   assert.equal(db.notificaciones.length, 2);
   assert.deepEqual(
-    db.notificaciones.map((correo) => correo.destinatario),
+    db.notificaciones.map((email) => email.destinatario),
     ["luis@ejemplo.test", "ana@ejemplo.test"],
   );
 
@@ -256,16 +256,16 @@ test("pagar avisa a todos los empleados activos y a RRHH sin montos", async () =
   assert.equal(db.notificaciones.length, 5);
   const avisos = db.notificaciones.slice(2);
   assert.deepEqual(
-    avisos.map((correo) => correo.destinatario),
+    avisos.map((email) => email.destinatario),
     ["luis@ejemplo.test", "notienerecibo@ejemplo.test", "rrhh@ejemplo.test"],
   );
   assert.ok(
     avisos.every(
-      (correo) =>
-        correo.tipo === "RECIBO_PAGO" &&
-        correo.referenciaTipo === "PERIODO" &&
-        correo.referenciaId === PERIODO_ID &&
-        correo.periodoId === PERIODO_ID,
+      (email) =>
+        email.tipo === "RECIBO_PAGO" &&
+        email.referenciaTipo === "PERIODO" &&
+        email.referenciaId === PERIODO_ID &&
+        email.periodoId === PERIODO_ID,
     ),
   );
   assert.match(avisos[0].cuerpo, /Estimado\/a Luis Gómez/);
@@ -307,15 +307,15 @@ test("pagar no avisa a todos los empleados por defecto", async () => {
   });
   assert.equal(db.notificaciones.length, 2);
   assert.deepEqual(
-    db.notificaciones.map((correo) => correo.destinatario),
+    db.notificaciones.map((email) => email.destinatario),
     ["luis@ejemplo.test", "ana@ejemplo.test"],
   );
   assert.ok(
-    db.notificaciones.every((correo) => correo.referenciaTipo === "RECIBO"),
+    db.notificaciones.every((email) => email.referenciaTipo === "RECIBO"),
   );
 });
 
-test("pagar con enviarCorreos=false no encola y devuelve sinCorreo", async () => {
+test("pagar con enviarEmails=false no encola y devuelve sinEmail", async () => {
   const db = crearDb();
   const resultado = await crearPeriodo(db).pagar(
     PERIODO_ID,
@@ -323,7 +323,7 @@ test("pagar con enviarCorreos=false no encola y devuelve sinCorreo", async () =>
     "TRANSFERENCIA",
     null,
     null,
-    { enviarCorreos: false },
+    { enviarEmails: false },
   );
 
   assert.equal(resultado.recibosPagados, 3);
@@ -335,15 +335,15 @@ test("pagar con enviarCorreos=false no encola y devuelve sinCorreo", async () =>
     omitidos: 0,
   });
   assert.deepEqual(
-    resultado.sinCorreo.map((persona) => persona.cedula),
+    resultado.sinEmail.map((persona) => persona.cedula),
     ["V-11223344"],
   );
 });
 
-test("pagar devuelve sinCorreo con nombre y cédula", async () => {
+test("pagar devuelve sinEmail con nombre y cédula", async () => {
   const db = crearDb();
   const resultado = await crearPeriodo(db).pagar(PERIODO_ID, "2026-12-01", "TRANSFERENCIA");
-  assert.deepEqual(resultado.sinCorreo, [
+  assert.deepEqual(resultado.sinEmail, [
     {
       personaId: RECIBOS[2].persona_id,
       nombre: "Pedro Pérez",
@@ -378,7 +378,7 @@ test("el cuerpo HTML conserva el contenido y escapa caracteres", () => {
   assert.match(html, /<p>Gracias<\/p>/);
 });
 
-test("un reintento con la misma referencia no duplica el correo", async () => {
+test("un reintento con la misma referencia no duplica el email", async () => {
   const db = crearDb();
   const datos = {
     tipo: "RECIBO_PAGO",

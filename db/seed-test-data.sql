@@ -11,7 +11,7 @@
 --   - Bancos y cuenta principal (la usa `Period.pagar`).
 --   - Afiliaciones de ley (SSO, paro forzoso, vivienda e INCES).
 --   - Conceptos recurrentes, horas normales y extras (hasta dic-2026).
---   - Novedades APROBADA, PENDIENTE y RECHAZADA.
+--   - Noveltyes APROBADA, PENDIENTE y RECHAZADA.
 --   - Préstamos con cuotas y un préstamo SOLICITADO sin cuotas.
 --   - 20 períodos (10 semanales, 6 quincenales y 4 mensuales): los nuevos
 --     nacen en BORRADOR; los ya procesados se dejan intactos.
@@ -365,7 +365,7 @@ UPDATE periodo_nomina
    AND descripcion IS NULL;
 
 -- ----------------------------------------------------------
--- 10. Novedades
+-- 10. Noveltyes
 --     APROBADA entra al generar; PENDIENTE se aprueba desde la pantalla;
 --     RECHAZADA existe para probar el filtro.
 -- ----------------------------------------------------------

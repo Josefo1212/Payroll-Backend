@@ -1,16 +1,16 @@
 import { queries } from "./loader.js";
 import { queries as sessionQueries } from "../Session/loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
-import { textoService } from "../../services/TextoService.js";
+import { BusinessError } from "../../errors/BusinessError.js";
+import { textoService } from "../../services/TextService.js";
 import { usuarioIdDeSesion } from "./_scope.js";
-import { aFechaISO, esFechaISOValida } from "./_fechas.js";
+import { aFechaISO, esFechaISOValida } from "./_dates.js";
 import {
   destinatariosUnicos,
   notificacionService,
-  validarCorreo,
-} from "../../services/NotificacionService.js";
-import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
-import { Correo } from "./Correo.js";
+  validarEmail,
+} from "../../services/NotificationService.js";
+import { plantillaEmailService } from "../../services/PlantillaEmailService.js";
+import { Email } from "./Email.js";
 
 const ESTADOS = new Set(["ACTIVO", "INACTIVO", "TODOS"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,7 +45,7 @@ export class Employee {
 
   #exigirPersonaId = (personaId) => {
     if (typeof personaId !== "string" || !UUID.test(personaId.trim())) {
-      throw new ErrorNegocio("persona_id debe ser un UUID válido.", 400);
+      throw new BusinessError("persona_id debe ser un UUID válido.", 400);
     }
     return personaId.trim();
   };
@@ -54,7 +54,7 @@ export class Employee {
     const { rows } = await this.#db.query(queries.findPersonaRegistro, [personaId]);
     const persona = rows[0];
     if (!persona) {
-      throw new ErrorNegocio("La persona no existe.", 404);
+      throw new BusinessError("La persona no existe.", 404);
     }
     return persona;
   };
@@ -62,7 +62,7 @@ export class Employee {
   async listar(estado = "TODOS") {
     const filtro = estado ?? "TODOS";
     if (!ESTADOS.has(filtro)) {
-      throw new ErrorNegocio("estado debe ser ACTIVO, INACTIVO o TODOS.", 400);
+      throw new BusinessError("estado debe ser ACTIVO, INACTIVO o TODOS.", 400);
     }
     const { rows } = await this.#db.query(queries.listarPersonasRegistro, [filtro]);
     return rows.map((fila) =>
@@ -108,31 +108,31 @@ export class Employee {
     opciones = {},
   ) {
     const id = this.#exigirPersonaId(personaId);
-    const enviarCorreo = opciones?.enviarCorreo !== false;
+    const enviarEmail = opciones?.enviarEmail !== false;
     // El aviso al resto del personal es opt-in: despedir a alguien no
     // autoriza a divulgarlo a los demás empleados por defecto.
     const enviarAvisoColectivo =
-      enviarCorreo && opciones?.enviarAvisoColectivo === true;
+      enviarEmail && opciones?.enviarAvisoColectivo === true;
     const emailDestino =
       opciones?.emailDestino == null || opciones.emailDestino === ""
         ? null
-        : validarCorreo(opciones.emailDestino);
+        : validarEmail(opciones.emailDestino);
 
     const motivos = await this.listarMotivos();
     if (!motivos.includes(motivo)) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `motivo debe ser uno de: ${motivos.join(", ")}.`,
         400,
       );
     }
     if (!esFechaISOValida(fecha)) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "fecha debe ser una fecha real con formato YYYY-MM-DD.",
         400,
       );
     }
     if (fecha > aFechaISO(new Date())) {
-      throw new ErrorNegocio("La fecha del despido no puede ser futura.", 400);
+      throw new BusinessError("La fecha del despido no puede ser futura.", 400);
     }
     const nota = textoService.opcional(descripcion, "descripcion", 250);
     const registradoPor = usuarioIdDeSesion(this.#req);
@@ -146,10 +146,10 @@ export class Employee {
       );
       const persona = personas[0];
       if (!persona) {
-        throw new ErrorNegocio("La persona no existe.", 404);
+        throw new BusinessError("La persona no existe.", 404);
       }
       if (persona.estado !== "ACTIVO") {
-        throw new ErrorNegocio("La persona ya está inactiva.", 409);
+        throw new BusinessError("La persona ya está inactiva.", 409);
       }
 
       const { rows: contratos } = await cliente.query(
@@ -158,33 +158,33 @@ export class Employee {
       );
       const contrato = contratos[0];
       if (!contrato) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "La persona no tiene un contrato vigente.",
           409,
         );
       }
 
-      // Si RRHH escribió un correo para alguien que no tenía, se guarda en
+      // Si RRHH escribió un email para alguien que no tenía, se guarda en
       // la misma transacción: si falla cualquier paso del despido, se revierte.
-      let correoGuardado = null;
+      let emailGuardado = null;
       if (emailDestino) {
-        let correoValido = null;
+        let emailValido = null;
         try {
-          correoValido = validarCorreo(persona.email, { opcional: true });
+          emailValido = validarEmail(persona.email, { opcional: true });
         } catch {
-          correoValido = null;
+          emailValido = null;
         }
-        if (!correoValido) {
+        if (!emailValido) {
           try {
             const { rows } = await cliente.query(queries.actualizarEmailPersona, [
               id,
               emailDestino,
             ]);
-            correoGuardado = emailDestino;
+            emailGuardado = emailDestino;
             persona.email = rows?.[0]?.email ?? emailDestino;
           } catch (error) {
             if (error?.code === "23505") {
-              throw new ErrorNegocio("Ese correo ya está registrado.", 409);
+              throw new BusinessError("Ese email ya está registrado.", 409);
             }
             throw error;
           }
@@ -193,7 +193,7 @@ export class Employee {
 
       const inicioContrato = aFechaISO(contrato.fecha_inicio);
       if (inicioContrato && fecha < inicioContrato) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "La fecha del despido no puede ser anterior al inicio del contrato.",
           400,
         );
@@ -204,7 +204,7 @@ export class Employee {
         [contrato.id],
       );
       if (existentes[0]) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "El contrato ya tiene un despido registrado.",
           409,
         );
@@ -251,15 +251,15 @@ export class Employee {
       const despidoId = insertados[0].id;
       let destinatario = null;
       try {
-        destinatario = validarCorreo(persona.email, { opcional: true });
+        destinatario = validarEmail(persona.email, { opcional: true });
       } catch {
-        console.warn("Correo de la persona no válido; no se encola el aviso.");
+        console.warn("Email de la persona no válido; no se encola el aviso.");
       }
 
-      let correoEncolado = false;
+      let emailEncolado = false;
       let notificacionId = null;
-      if (enviarCorreo && destinatario) {
-        const mensaje = plantillaCorreoService.construir("DESPIDO", {
+      if (enviarEmail && destinatario) {
+        const mensaje = plantillaEmailService.construir("DESPIDO", {
           nombre,
           motivo,
           fecha,
@@ -281,7 +281,7 @@ export class Employee {
           null,
           { devolverId: true },
         );
-        correoEncolado = Boolean(notificacionId);
+        emailEncolado = Boolean(notificacionId);
       }
 
       let avisoColectivo = { destinatarios: 0, encolados: 0, omitidos: 0 };
@@ -309,7 +309,7 @@ export class Employee {
             referenciaId: despidoId,
             creadoPor: registradoPor,
             construirMensaje: (destinatario) =>
-              plantillaCorreoService.construir("AVISO_DESPIDO", {
+              plantillaEmailService.construir("AVISO_DESPIDO", {
                 ...datosAviso,
                 nombre: destinatario.nombre || "equipo",
               }),
@@ -320,16 +320,16 @@ export class Employee {
           };
         } catch (error) {
           // El despido ya quedó registrado: un problema del aviso colectivo
-          // no debe dejar la baja a medias ni revertir el correo individual.
+          // no debe dejar la baja a medias ni revertir el email individual.
           console.error("No se pudo preparar el aviso colectivo de despido:", {
             motivo: error?.message ?? error,
           });
         }
       }
 
-      const estadoCorreo = !enviarCorreo
+      const estadoEmail = !enviarEmail
         ? "NO_SOLICITADO"
-        : correoEncolado
+        : emailEncolado
           ? "ENCOLADO"
           : "OMITIDO_SIN_CORREO";
 
@@ -340,11 +340,11 @@ export class Employee {
         usuarioDesactivado: Boolean(usuario),
         sesionesCerradas,
         tokensRevocados,
-        correoEncolado,
-        correo: {
-          estado: estadoCorreo,
-          destinatario: enviarCorreo ? destinatario : null,
-          notificacionId: correoEncolado && typeof notificacionId === "string" ? notificacionId : null,
+        emailEncolado,
+        email: {
+          estado: estadoEmail,
+          destinatario: enviarEmail ? destinatario : null,
+          notificacionId: emailEncolado && typeof notificacionId === "string" ? notificacionId : null,
           despidoId,
         },
       };
@@ -352,12 +352,12 @@ export class Employee {
   }
 
   // Estos dos métodos viven en Employee para que el front pueda corregir un
-  // correo o reenviar un despido antiguo desde la ficha de la persona.
+  // email o reenviar un despido antiguo desde la ficha de la persona.
   async actualizarEmail(personaId, email) {
-    return new Correo(this.#db, this.#req).actualizarEmail(personaId, email);
+    return new Email(this.#db, this.#req).actualizarEmail(personaId, email);
   }
 
-  async enviarCorreoDespido(despidoId) {
-    return new Correo(this.#db, this.#req).enviarCorreoDespido(despidoId);
+  async enviarEmailDespido(despidoId) {
+    return new Email(this.#db, this.#req).enviarEmailDespido(despidoId);
   }
 }

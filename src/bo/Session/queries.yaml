@@ -82,7 +82,7 @@ findUserActiveById: |
 # ---------------------------------------------------------------------------
 # Recuperación de contraseña (Session/Recovery)
 # ---------------------------------------------------------------------------
-buscarUsuarioPorCorreo: |
+buscarUsuarioPorEmail: |
   SELECT u.id, u.activo, p.email
   FROM usuario u
   JOIN persona p ON p.id = u.persona_id
@@ -91,11 +91,11 @@ buscarUsuarioPorCorreo: |
 contarIntentosRecuperacion: |
   SELECT count(*)::int AS total
   FROM intento_recuperacion
-  WHERE (lower(correo) = lower($1) OR ip = $2)
+  WHERE (lower(email) = lower($1) OR ip = $2)
     AND creado_en > NOW() - make_interval(mins => $3)
 
 insertarIntentoRecuperacion: |
-  INSERT INTO intento_recuperacion (correo, ip)
+  INSERT INTO intento_recuperacion (email, ip)
   VALUES ($1, $2)
 
 invalidarRecuperacionesDeUsuario: |
@@ -134,12 +134,12 @@ actualizarClavePorRecuperacion: |
    WHERE id = $1
 
 insertarNotificacion: |
-  INSERT INTO notificacion_correo (tipo, destinatario, asunto, cuerpo)
+  INSERT INTO notificacion_email (tipo, destinatario, asunto, cuerpo)
   VALUES ($1, $2, $3, $4)
   RETURNING id
 
 insertarNotificacionReferencia: |
-  INSERT INTO notificacion_correo
+  INSERT INTO notificacion_email
     (tipo, destinatario, asunto, cuerpo, referencia_id, adjunto_nombre,
      adjunto, referencia_tipo, periodo_id, persona_id, creado_por)
   VALUES ($1, $2, $3, $4, $5::uuid, $6, $7::bytea,

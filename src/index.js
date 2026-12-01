@@ -4,7 +4,7 @@ import app from './app.js';
 import { db } from "./database/Database.js";
 import { datosSegurosDeError } from "./errors/logError.js";
 import { security } from "./security/Security.js";
-import { correoWorker } from "./services/CorreoWorker.js";
+import { emailWorker } from "./services/EmailWorker.js";
 
 const PORT = process.env.PORT || 3000;
 
@@ -24,14 +24,14 @@ const startServer = async () => {
     console.log(`Server is running on port ${PORT}`);
 
     if (process.env.NODE_ENV !== "test") {
-      correoWorker.iniciar();
+      emailWorker.iniciar();
     }
   });
 
   const shutdown = async (signal) => {
     console.log(`Received ${signal}. Closing server...`);
     if (process.env.NODE_ENV !== "test") {
-      correoWorker.detener();
+      emailWorker.detener();
     }
     server.close(async () => {
       await db.pool.end();

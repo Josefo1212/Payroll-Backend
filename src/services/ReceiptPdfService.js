@@ -291,7 +291,7 @@ const dibujarTotales = (doc, recibo, aportePatronal) => {
   doc.fillColor(COLOR_TINTA);
 };
 
-class ReciboPdfService {
+class ReceiptPdfService {
   nombreArchivo = (recibo) => {
     const cedula = String(recibo.cedula ?? "empleado").replace(/[^A-Za-z0-9-]/g, "");
     return `recibo-${cedula}-${CLAVE_FECHA(recibo.fecha_inicio)}.pdf`;
@@ -347,5 +347,5 @@ class ReciboPdfService {
   };
 }
 
-export const reciboPdfService = new ReciboPdfService();
-export { ReciboPdfService };
+export const reciboPdfService = new ReceiptPdfService();
+export { ReceiptPdfService };

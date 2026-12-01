@@ -1,9 +1,9 @@
 import Decimal from "decimal.js";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { PayrollWriter } from "./PayrollWriter.js";
 import { payrollCalculator } from "../../services/PayrollCalculator.js";
-import { aFechaISO } from "./_fechas.js";
+import { aFechaISO } from "./_dates.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Una línea es editable si RRHH puede ajustarla. RECURRENTE, NOVEDAD,
@@ -17,7 +17,7 @@ const MONTO_MAXIMO = "9999999999.99";
 const CANTIDAD_MAXIMA = "999999.99";
 const NUMERO_POSITIVO = /^\d+(\.\d{1,2})?$/;
 
-export class PreNomina {
+export class PrePayroll {
   #db;
 
   #req;
@@ -32,21 +32,21 @@ export class PreNomina {
   #exigirSesion = () => {
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
     return usuarioId;
   };
 
   #validarUuid = (valor, campo) => {
     if (typeof valor !== "string" || !UUID.test(valor)) {
-      throw new ErrorNegocio(`${campo} debe ser un UUID válido.`, 400);
+      throw new BusinessError(`${campo} debe ser un UUID válido.`, 400);
     }
     return valor;
   };
 
   #validarVersion = (version) => {
     if (!Number.isInteger(version) || version < 1) {
-      throw new ErrorNegocio("version debe ser un entero mayor o igual a 1.", 400);
+      throw new BusinessError("version debe ser un entero mayor o igual a 1.", 400);
     }
     return version;
   };
@@ -56,17 +56,17 @@ export class PreNomina {
   #validarMonto = (valor) => {
     const texto = String(valor ?? "").trim();
     if (!NUMERO_POSITIVO.test(texto)) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "monto debe ser un número positivo con hasta 2 decimales.",
         400,
       );
     }
     const monto = new Decimal(texto);
     if (monto.lte(0)) {
-      throw new ErrorNegocio("monto debe ser mayor que cero.", 400);
+      throw new BusinessError("monto debe ser mayor que cero.", 400);
     }
     if (monto.gt(MONTO_MAXIMO)) {
-      throw new ErrorNegocio("monto excede el máximo permitido.", 400);
+      throw new BusinessError("monto excede el máximo permitido.", 400);
     }
     return monto;
   };
@@ -77,24 +77,24 @@ export class PreNomina {
     }
     const texto = String(valor).trim();
     if (!NUMERO_POSITIVO.test(texto)) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "cantidadUnidades debe ser un número no negativo con hasta 2 decimales.",
         400,
       );
     }
     const cantidad = new Decimal(texto);
     if (cantidad.gt(CANTIDAD_MAXIMA)) {
-      throw new ErrorNegocio("cantidadUnidades excede el máximo permitido.", 400);
+      throw new BusinessError("cantidadUnidades excede el máximo permitido.", 400);
     }
     return cantidad;
   };
 
   #validarPayload = (payload) => {
     if (!payload || typeof payload !== "object" || !Array.isArray(payload.recibos)) {
-      throw new ErrorNegocio("El cuerpo debe traer el arreglo recibos.", 400);
+      throw new BusinessError("El cuerpo debe traer el arreglo recibos.", 400);
     }
     if (payload.recibos.length === 0) {
-      throw new ErrorNegocio("No se enviaron recibos para guardar.", 400);
+      throw new BusinessError("No se enviaron recibos para guardar.", 400);
     }
     return payload.recibos;
   };
@@ -103,12 +103,12 @@ export class PreNomina {
 
   #exigirBorrador = async (db, preNominaId, { bloquear = false } = {}) => {
     const consulta = bloquear
-      ? queries.findPreNominaByIdForUpdate
-      : queries.findPreNominaById;
+      ? queries.findPrePayrollByIdForUpdate
+      : queries.findPrePayrollById;
     const { rows } = await db.query(consulta, [preNominaId]);
     const borrador = rows[0];
     if (!borrador) {
-      throw new ErrorNegocio("La pre-nómina no existe.", 404);
+      throw new BusinessError("La pre-nómina no existe.", 404);
     }
     return borrador;
   };
@@ -124,10 +124,10 @@ export class PreNomina {
     const { rows } = await db.query(consulta, [periodoId]);
     const periodo = rows[0];
     if (!periodo) {
-      throw new ErrorNegocio("El período no existe.", 404);
+      throw new BusinessError("El período no existe.", 404);
     }
     if (periodo.estado !== "BORRADOR") {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `Solo se puede ${accion} la pre-nómina de un período en BORRADOR.`,
         409,
       );
@@ -177,8 +177,8 @@ export class PreNomina {
     const borrador = await this.#exigirBorrador(db, preNominaId);
 
     const [{ rows: recibos }, { rows: detalles }] = await Promise.all([
-      db.query(queries.findPreNominasRecibos, [preNominaId]),
-      db.query(queries.findPreNominaDetalle, [preNominaId]),
+      db.query(queries.findPrePayrollsRecibos, [preNominaId]),
+      db.query(queries.findPrePayrollDetalle, [preNominaId]),
     ]);
 
     const lineasPorRecibo = new Map();
@@ -250,11 +250,11 @@ export class PreNomina {
         });
 
         const { rows: existentes } = await cliente.query(
-          queries.findPreNominaByPeriodo,
+          queries.findPrePayrollByPeriodo,
           [periodo.id],
         );
         if (existentes.length > 0) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "El período ya tiene una pre-nómina; elimínala o confírmala.",
             409,
           );
@@ -264,7 +264,7 @@ export class PreNomina {
         const conceptos = await writer.conceptosBase();
         const contratos = await writer.contratosDelPeriodo(periodo);
 
-        const { rows: creadas } = await cliente.query(queries.insertPreNomina, [
+        const { rows: creadas } = await cliente.query(queries.insertPrePayroll, [
           periodo.id,
           usuarioId,
         ]);
@@ -289,7 +289,7 @@ export class PreNomina {
     } catch (error) {
       // Carrera entre dos generar: el UNIQUE (periodo_nomina_id) decide.
       if (error?.code === "23505") {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "El período ya tiene una pre-nómina; elimínala o confírmala.",
           409,
         );
@@ -321,19 +321,19 @@ export class PreNomina {
 
     for (const entrada of recibosEntrada) {
       if (!entrada || typeof entrada !== "object") {
-        throw new ErrorNegocio("Cada recibo debe ser un objeto.", 400);
+        throw new BusinessError("Cada recibo debe ser un objeto.", 400);
       }
       const reciboId = this.#validarUuid(entrada.reciboId, "reciboId");
       if (vistos.has(reciboId)) {
-        throw new ErrorNegocio("El recibo está repetido en la solicitud.", 400);
+        throw new BusinessError("El recibo está repetido en la solicitud.", 400);
       }
       vistos.add(reciboId);
 
       if (!recibosPorId.has(reciboId)) {
-        throw new ErrorNegocio("El recibo no pertenece a la pre-nómina.", 400);
+        throw new BusinessError("El recibo no pertenece a la pre-nómina.", 400);
       }
       if (!Array.isArray(entrada.lineas)) {
-        throw new ErrorNegocio("Cada recibo debe traer el arreglo lineas.", 400);
+        throw new BusinessError("Cada recibo debe traer el arreglo lineas.", 400);
       }
 
       const existentes = lineasPorRecibo.get(reciboId) ?? [];
@@ -351,7 +351,7 @@ export class PreNomina {
 
       for (const linea of entrada.lineas) {
         if (!linea || typeof linea !== "object") {
-          throw new ErrorNegocio("Cada línea debe ser un objeto.", 400);
+          throw new BusinessError("Cada línea debe ser un objeto.", 400);
         }
         const monto = this.#validarMonto(linea.monto);
         const cantidad = this.#validarCantidad(linea.cantidadUnidades);
@@ -359,7 +359,7 @@ export class PreNomina {
         if (linea.id == null) {
           const conceptoId = linea.conceptoId;
           if (!Number.isInteger(conceptoId) || conceptoId < 1) {
-            throw new ErrorNegocio(
+            throw new BusinessError(
               "conceptoId debe ser un entero positivo en una línea nueva.",
               400,
             );
@@ -367,31 +367,31 @@ export class PreNomina {
           const { rows } = await cliente.query(queries.findConceptoById, [conceptoId]);
           const concepto = rows[0];
           if (!concepto || !concepto.activo) {
-            throw new ErrorNegocio("El concepto no existe o está inactivo.", 400);
+            throw new BusinessError("El concepto no existe o está inactivo.", 400);
           }
           if (
             concepto.tipo_concepto !== "ASIGNACION" &&
             concepto.tipo_concepto !== "DEDUCCION"
           ) {
-            throw new ErrorNegocio(
+            throw new BusinessError(
               "Una línea manual solo puede ser ASIGNACION o DEDUCCION.",
               400,
             );
           }
           if (!CATEGORIAS_MANUAL.has(concepto.categoria)) {
-            throw new ErrorNegocio(
+            throw new BusinessError(
               "La categoría del concepto no admite líneas manuales.",
               400,
             );
           }
           if (CODIGOS_RESERVADOS.has(concepto.codigo)) {
-            throw new ErrorNegocio(
+            throw new BusinessError(
               "Ese concepto lo genera el sistema; no se agrega a mano.",
               400,
             );
           }
           if (conceptosEnRecibo.has(conceptoId)) {
-            throw new ErrorNegocio(
+            throw new BusinessError(
               "El concepto ya tiene una línea en este recibo.",
               400,
             );
@@ -404,25 +404,25 @@ export class PreNomina {
         const lineaId = this.#validarUuid(linea.id, "id");
         const fila = lineasPorId.get(lineaId);
         if (!fila || fila.pre_nomina_recibo_id !== reciboId) {
-          throw new ErrorNegocio("La línea no pertenece a este recibo.", 400);
+          throw new BusinessError("La línea no pertenece a este recibo.", 400);
         }
         if (!ORIGENES_EDITABLES.has(fila.origen)) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "La línea no es editable; su valor lo manda su origen.",
             400,
           );
         }
         if (linea.conceptoId != null && linea.conceptoId !== fila.concepto_id) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "No se puede cambiar el concepto de una línea existente.",
             400,
           );
         }
         if (conservados.includes(lineaId)) {
-          throw new ErrorNegocio("La línea está repetida en la solicitud.", 400);
+          throw new BusinessError("La línea está repetida en la solicitud.", 400);
         }
         if (conceptosEnRecibo.has(fila.concepto_id)) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "El concepto ya tiene una línea en este recibo.",
             400,
           );
@@ -464,7 +464,7 @@ export class PreNomina {
         bloquear: true,
       });
       if (borrador.version !== version) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "La pre-nómina cambió desde que la abriste; vuelve a cargarla.",
           409,
         );
@@ -475,18 +475,18 @@ export class PreNomina {
       ]);
       const periodo = periodos[0];
       if (!periodo) {
-        throw new ErrorNegocio("El período no existe.", 404);
+        throw new BusinessError("El período no existe.", 404);
       }
       if (periodo.estado !== "BORRADOR") {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "Solo se puede editar la pre-nómina de un período en BORRADOR.",
           409,
         );
       }
 
       const [{ rows: recibos }, { rows: detalles }] = await Promise.all([
-        cliente.query(queries.findPreNominasRecibos, [preNominaId]),
-        cliente.query(queries.findPreNominaDetalle, [preNominaId]),
+        cliente.query(queries.findPrePayrollsRecibos, [preNominaId]),
+        cliente.query(queries.findPrePayrollDetalle, [preNominaId]),
       ]);
 
       const planes = await this.#planificarGuardado(
@@ -501,13 +501,13 @@ export class PreNomina {
       for (const plan of planes) {
         // El barrido va PRIMERO: si se insertaran las MANUAL antes, este
         // DELETE se las llevaría por delante.
-        await cliente.query(queries.deletePreNominaDetalleEditables, [
+        await cliente.query(queries.deletePrePayrollDetalleEditables, [
           plan.reciboId,
           plan.conservados,
         ]);
 
         for (const cambio of plan.actualizaciones) {
-          await cliente.query(queries.updatePreNominaDetalleMonto, [
+          await cliente.query(queries.updatePrePayrollDetalleMonto, [
             cambio.id,
             cambio.monto.toFixed(2),
             cambio.cantidad == null ? null : cambio.cantidad.toFixed(2),
@@ -516,7 +516,7 @@ export class PreNomina {
         }
 
         for (const nueva of plan.nuevas) {
-          await cliente.query(queries.insertPreNominaDetalle, [
+          await cliente.query(queries.insertPrePayrollDetalle, [
             plan.reciboId,
             nueva.conceptoId,
             "MANUAL",
@@ -534,7 +534,7 @@ export class PreNomina {
       }
 
       // La ley se recalcula con la tasa congelada, sobre la base que quedó.
-      const { rows: trasEdicion } = await cliente.query(queries.findPreNominaDetalle, [
+      const { rows: trasEdicion } = await cliente.query(queries.findPrePayrollDetalle, [
         preNominaId,
       ]);
       const lineasPorRecibo = new Map();
@@ -559,10 +559,10 @@ export class PreNomina {
         for (const recalculada of writer.recalcularLey(lineas, parametros)) {
           if (recalculada.borrar) {
             // El CHECK exige monto > 0: una ley en cero se borra, no se escribe.
-            await cliente.query(queries.deletePreNominaDetalle, [recalculada.id]);
+            await cliente.query(queries.deletePrePayrollDetalle, [recalculada.id]);
             continue;
           }
-          await cliente.query(queries.updatePreNominaDetalleLey, [
+          await cliente.query(queries.updatePrePayrollDetalleLey, [
             recalculada.id,
             recalculada.baseCalculo.toFixed(2),
             recalculada.monto.toFixed(2),
@@ -571,7 +571,7 @@ export class PreNomina {
       }
 
       // Totales del servidor sobre las líneas finales (la ley pudo cambiar).
-      const { rows: finales } = await cliente.query(queries.findPreNominaDetalle, [
+      const { rows: finales } = await cliente.query(queries.findPrePayrollDetalle, [
         preNominaId,
       ]);
       const totalesPorRecibo = new Map();
@@ -583,7 +583,7 @@ export class PreNomina {
 
       for (const plan of planes) {
         const totales = writer.calcularTotales(totalesPorRecibo.get(plan.reciboId) ?? []);
-        await cliente.query(queries.updatePreNominaReciboTotales, [
+        await cliente.query(queries.updatePrePayrollReciboTotales, [
           plan.reciboId,
           totales.totalAsignaciones.toFixed(2),
           totales.totalDeducciones.toFixed(2),
@@ -591,7 +591,7 @@ export class PreNomina {
         ]);
       }
 
-      await cliente.query(queries.touchPreNomina, [preNominaId, usuarioId]);
+      await cliente.query(queries.touchPrePayroll, [preNominaId, usuarioId]);
 
       return this.#cargarBorrador(cliente, preNominaId);
     });
@@ -612,7 +612,7 @@ export class PreNomina {
       });
       await this.#exigirBorrador(cliente, preNominaId, { bloquear: true });
 
-      const { rows } = await cliente.query(queries.deletePreNomina, [preNominaId]);
+      const { rows } = await cliente.query(queries.deletePrePayroll, [preNominaId]);
       const eliminada = rows[0];
       return {
         eliminada: true,
@@ -645,7 +645,7 @@ export class PreNomina {
           bloquear: true,
         });
         if (borrador.version !== version) {
-          throw new ErrorNegocio(
+          throw new BusinessError(
             "La pre-nómina cambió desde que la abriste; vuelve a cargarla.",
             409,
           );
@@ -653,7 +653,7 @@ export class PreNomina {
 
         // 3. guardas: lo que se agregó después de generar quedaría fuera.
         const [{ rows: novedadesFuera }, { rows: cuotasFuera }] = await Promise.all([
-          cliente.query(queries.findNovedadesAprobadasFueraDelBorrador, [
+          cliente.query(queries.findNoveltyesAprobadasFueraDelBorrador, [
             periodo.id,
             preNominaId,
           ]),
@@ -663,19 +663,19 @@ export class PreNomina {
           ]),
         ]);
 
-        const totalNovedades = novedadesFuera[0]?.total ?? 0;
-        if (totalNovedades > 0) {
+        const totalNoveltyes = novedadesFuera[0]?.total ?? 0;
+        if (totalNoveltyes > 0) {
           const etiqueta =
-            totalNovedades === 1 ? "novedad aprobada" : "novedades aprobadas";
-          throw new ErrorNegocio(
-            `Hay ${totalNovedades} ${etiqueta} después de generar la pre-nómina; vuelve a generarla.`,
+            totalNoveltyes === 1 ? "novedad aprobada" : "novedades aprobadas";
+          throw new BusinessError(
+            `Hay ${totalNoveltyes} ${etiqueta} después de generar la pre-nómina; vuelve a generarla.`,
             409,
           );
         }
         const totalCuotas = cuotasFuera[0]?.total ?? 0;
         if (totalCuotas > 0) {
           const etiqueta = totalCuotas === 1 ? "cuota pendiente" : "cuotas pendientes";
-          throw new ErrorNegocio(
+          throw new BusinessError(
             `Hay ${totalCuotas} ${etiqueta} después de generar la pre-nómina; vuelve a generarla.`,
             409,
           );
@@ -683,8 +683,8 @@ export class PreNomina {
 
         // 4. escribir un recibo_pago por recibo del borrador, con sus líneas.
         const [{ rows: recibos }, { rows: detalles }] = await Promise.all([
-          cliente.query(queries.findPreNominasRecibos, [preNominaId]),
-          cliente.query(queries.findPreNominaDetalle, [preNominaId]),
+          cliente.query(queries.findPrePayrollsRecibos, [preNominaId]),
+          cliente.query(queries.findPrePayrollDetalle, [preNominaId]),
         ]);
         const lineasPorRecibo = new Map();
         for (const fila of detalles) {
@@ -721,7 +721,7 @@ export class PreNomina {
           ...new Set(detalles.map((fila) => fila.novedad_id).filter(Boolean)),
         ];
         for (const id of novedadIds) {
-          await cliente.query(queries.marcarNovedadAplicadaPorId, [id]);
+          await cliente.query(queries.marcarNoveltyAplicadaPorId, [id]);
         }
 
         const cuotaIds = [
@@ -743,7 +743,7 @@ export class PreNomina {
           [periodo.id, "PROCESADO", usuarioId, new Date()],
         );
 
-        await cliente.query(queries.deletePreNomina, [preNominaId]);
+        await cliente.query(queries.deletePrePayroll, [preNominaId]);
 
         return {
           periodo: { id: actualizado[0].id, estado: actualizado[0].estado },
@@ -757,7 +757,7 @@ export class PreNomina {
     } catch (error) {
       // Otra nómina descontó la misma cuota entre la guarda y el INSERT final.
       if (error?.code === "23505") {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "Una cuota del préstamo ya fue descontada por otra nómina; vuelve a generar la pre-nómina.",
           409,
         );

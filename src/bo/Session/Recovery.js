@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { passwordService } from "../../services/PasswordService.js";
 import { tokenService } from "../../services/TokenService.js";
 import { origenesPermitidos } from "../../config/http.js";
@@ -10,19 +10,19 @@ import {
   RECUPERACION_URL,
   RECUPERACION_VENTANA_MINUTOS,
 } from "../../config/security.js";
-import { validarCorreo } from "../../services/NotificacionService.js";
+import { validarEmail } from "../../services/NotificationService.js";
 
 const COOKIE_ACCESS = "access_token";
 const COOKIE_REFRESH = "refresh_token";
 const TOKEN_BYTES = 32;
 const TOKEN_PATRON = /^[A-Za-z0-9_-]{43}$/;
 const MENSAJE_ENVIADO =
-  "Si la cuenta existe, enviamos un correo con las instrucciones.";
+  "Si la cuenta existe, enviamos un email con las instrucciones.";
 const MENSAJE_INVALIDO = "El enlace no es válido o ya venció.";
 
 const validarToken = (token) => {
   if (typeof token !== "string" || !TOKEN_PATRON.test(token)) {
-    throw new ErrorNegocio(MENSAJE_INVALIDO, 400);
+    throw new BusinessError(MENSAJE_INVALIDO, 400);
   }
   return token;
 };
@@ -50,8 +50,8 @@ export class Recovery {
     this.#req = req;
   }
 
-  async solicitar(correo) {
-    const destino = validarCorreo(correo);
+  async solicitar(email) {
+    const destino = validarEmail(email);
     const ip = this.#req?.ip ?? null;
 
     await this.#db.transaction(async (tx) => {
@@ -63,7 +63,7 @@ export class Recovery {
       if (
         Number(intentos[0]?.total ?? 0) >= RECUPERACION_MAX_SOLICITUDES
       ) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "Demasiadas solicitudes. Intenta de nuevo más tarde.",
           429,
         );
@@ -71,10 +71,10 @@ export class Recovery {
 
       await tx.query(queries.insertarIntentoRecuperacion, [destino, ip]);
 
-      const { rows } = await tx.query(queries.buscarUsuarioPorCorreo, [destino]);
+      const { rows } = await tx.query(queries.buscarUsuarioPorEmail, [destino]);
       const usuario = rows[0];
 
-      // La misma respuesta para cuenta inexistente, inactiva o sin correo.
+      // La misma respuesta para cuenta inexistente, inactiva o sin email.
       // Solo se registró el intento, que es lo que limita el abuso.
       if (!usuario?.activo || !usuario.email) {
         return;
@@ -96,7 +96,7 @@ export class Recovery {
         "Restablece tu contraseña",
         `Abre ${urlDeRecuperacion(token)} para restablecer tu contraseña. ` +
           `El enlace vence en ${RECUPERACION_TTL_MINUTOS} minutos y solo se ` +
-          `puede usar una vez. Si no solicitaste este cambio, ignora este correo.`,
+          `puede usar una vez. Si no solicitaste este cambio, ignora este email.`,
       ]);
     });
 
@@ -137,7 +137,7 @@ export class Recovery {
         fila.usado_en ||
         new Date(fila.expira_en).getTime() <= Date.now()
       ) {
-        throw new ErrorNegocio(MENSAJE_INVALIDO, 400);
+        throw new BusinessError(MENSAJE_INVALIDO, 400);
       }
 
       await tx.query(queries.actualizarClavePorRecuperacion, [

@@ -1,15 +1,15 @@
 import Decimal from "decimal.js";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { PayrollWriter } from "./PayrollWriter.js";
-import { textoService } from "../../services/TextoService.js";
-import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
+import { textoService } from "../../services/TextService.js";
+import { plantillaEmailService } from "../../services/PlantillaEmailService.js";
 import {
   notificacionService,
-  esCorreoValido,
+  esEmailValido,
   destinatariosUnicos,
-} from "../../services/NotificacionService.js";
-import { aFechaISO } from "./_fechas.js";
+} from "../../services/NotificationService.js";
+import { aFechaISO } from "./_dates.js";
 
 const FECHA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -37,30 +37,30 @@ export class Period {
 
   #validarFecha = (fecha, campo) => {
     if (typeof fecha !== "string" || !FECHA_VALIDA.test(fecha)) {
-      throw new ErrorNegocio(`${campo} debe tener formato YYYY-MM-DD.`, 400);
+      throw new BusinessError(`${campo} debe tener formato YYYY-MM-DD.`, 400);
     }
   };
 
   #exigirPeriodo = async (periodoId, db = this.#db) => {
     if (typeof periodoId !== "string" || periodoId.trim() === "") {
-      throw new ErrorNegocio("periodo_id es obligatorio.", 400);
+      throw new BusinessError("periodo_id es obligatorio.", 400);
     }
     const { rows } = await db.query(queries.findPeriodoById, [periodoId]);
     const periodo = rows[0];
     if (!periodo) {
-      throw new ErrorNegocio("El período no existe.", 404);
+      throw new BusinessError("El período no existe.", 404);
     }
     return periodo;
   };
 
   async crear(frecuencia, fechaInicio, fechaFin, descripcion = null) {
     if (!FRECUENCIAS.has(frecuencia)) {
-      throw new ErrorNegocio("frecuencia debe ser SEMANAL, QUINCENAL o MENSUAL.", 400);
+      throw new BusinessError("frecuencia debe ser SEMANAL, QUINCENAL o MENSUAL.", 400);
     }
     this.#validarFecha(fechaInicio, "fecha_inicio");
     this.#validarFecha(fechaFin, "fecha_fin");
     if (fechaFin < fechaInicio) {
-      throw new ErrorNegocio("fecha_fin no puede ser anterior a fecha_inicio.", 400);
+      throw new BusinessError("fecha_fin no puede ser anterior a fecha_inicio.", 400);
     }
 
     const descripcionLimpia = textoService.opcional(descripcion, "descripcion", 200);
@@ -71,7 +71,7 @@ export class Period {
       fechaFin,
     ]);
     if (existentes.length > 0) {
-      throw new ErrorNegocio("Ya existe un período con esa frecuencia y fechas.", 409);
+      throw new BusinessError("Ya existe un período con esa frecuencia y fechas.", 409);
     }
 
     try {
@@ -84,7 +84,7 @@ export class Period {
       return rows[0];
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Ya existe un período con esa frecuencia y fechas.", 409);
+        throw new BusinessError("Ya existe un período con esa frecuencia y fechas.", 409);
       }
       throw error;
     }
@@ -93,7 +93,7 @@ export class Period {
   async procesar(periodoId) {
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
     await this.#exigirPeriodo(periodoId);
 
@@ -106,20 +106,20 @@ export class Period {
       );
       const periodo = bloqueados[0];
       if (!periodo) {
-        throw new ErrorNegocio("El período no existe.", 404);
+        throw new BusinessError("El período no existe.", 404);
       }
       if (periodo.estado !== "BORRADOR") {
-        throw new ErrorNegocio("Solo se puede procesar un período en BORRADOR.", 409);
+        throw new BusinessError("Solo se puede procesar un período en BORRADOR.", 409);
       }
 
       // Un borrador sin confirmar tiene ediciones que el recibo final
       // ignoraría; primero se confirma o se elimina.
       const { rows: borradores } = await cliente.query(
-        queries.findPreNominaByPeriodo,
+        queries.findPrePayrollByPeriodo,
         [periodo.id],
       );
       if (borradores.length > 0) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "El período tiene una pre-nómina sin confirmar; confírmala o elimínala antes de procesar.",
           409,
         );
@@ -144,7 +144,7 @@ export class Period {
           totales,
         });
 
-        await cliente.query(queries.marcarNovedadesAplicadas, [
+        await cliente.query(queries.marcarNoveltyesAplicadas, [
           periodo.id,
           contrato.persona_id,
         ]);
@@ -178,22 +178,22 @@ export class Period {
     cuentaBancariaId = null,
     opciones = {},
   ) {
-    const enviarCorreos = opciones?.enviarCorreos !== false;
+    const enviarEmails = opciones?.enviarEmails !== false;
     // Pagar la nómina no publica el total ni la lista de pagos a toda la
     // plantilla: el aviso colectivo solo se encola si se pide explícitamente.
     const enviarAvisoColectivo =
-      enviarCorreos && opciones?.enviarAvisoColectivo === true;
+      enviarEmails && opciones?.enviarAvisoColectivo === true;
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
     const periodo = await this.#exigirPeriodo(periodoId);
     if (periodo.estado !== "PROCESADO") {
-      throw new ErrorNegocio("Solo se puede pagar un período PROCESADO.", 409);
+      throw new BusinessError("Solo se puede pagar un período PROCESADO.", 409);
     }
     this.#validarFecha(fechaPago, "fecha_pago");
     if (!METODOS_PAGO.has(metodoPago)) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "metodo_pago debe ser TRANSFERENCIA, PAGO_MOVIL, EFECTIVO o CHEQUE.",
         400,
       );
@@ -225,24 +225,24 @@ export class Period {
       ]);
 
       const { rows: recibos } = await cliente.query(
-        queries.findRecibosParaCorreoPorPeriodo,
+        queries.findRecibosParaEmailPorPeriodo,
         [periodo.id],
       );
       let encolados = 0;
       let omitidos = 0;
-      const sinCorreo = [];
+      const sinEmail = [];
 
       for (const recibo of recibos) {
-        if (!esCorreoValido(recibo.email)) {
+        if (!esEmailValido(recibo.email)) {
           omitidos += 1;
-          sinCorreo.push({
+          sinEmail.push({
             personaId: recibo.persona_id,
             nombre: [recibo.primer_nombre, recibo.primer_apellido].filter(Boolean).join(" "),
             cedula: recibo.cedula,
           });
           continue;
         }
-        if (!enviarCorreos) {
+        if (!enviarEmails) {
           continue;
         }
 
@@ -250,8 +250,8 @@ export class Period {
           .filter(Boolean)
           .join(" ");
         // La plantilla escapa el nombre y el período: vienen de la BD y pueden
-        // contener HTML. El PDF se genera al enviar, no aquí (ver CorreoWorker).
-        const mensaje = plantillaCorreoService.construir("RECIBO_PAGO", {
+        // contener HTML. El PDF se genera al enviar, no aquí (ver EmailWorker).
+        const mensaje = plantillaEmailService.construir("RECIBO_PAGO", {
           nombre,
           periodo: etiquetaPeriodo,
           fechaPago: aFechaISO(fechaPago),
@@ -297,7 +297,7 @@ export class Period {
             periodoId: periodo.id,
             creadoPor: usuarioId,
             construirMensaje: (destinatario) =>
-              plantillaCorreoService.construir("AVISO_PAGO", {
+              plantillaEmailService.construir("AVISO_PAGO", {
                 ...datosAviso,
                 nombre: destinatario.nombre || "equipo",
               }),
@@ -308,7 +308,7 @@ export class Period {
           };
         } catch (error) {
           // El pago ya está confirmado: si falla el aviso general, la pantalla
-          // de correos podrá reintentarlo sin volver a pagar la nómina.
+          // de emails podrá reintentarlo sin volver a pagar la nómina.
           console.error("No se pudo preparar el aviso colectivo de pago:", {
             motivo: error?.message ?? error,
           });
@@ -320,7 +320,7 @@ export class Period {
         recibosPagados: pagados.length,
         encolados,
         omitidos,
-        sinCorreo,
+        sinEmail,
         avisoColectivo,
       };
     });
@@ -329,7 +329,7 @@ export class Period {
   async anular(periodoId) {
     const periodo = await this.#exigirPeriodo(periodoId);
     if (periodo.estado !== "PROCESADO") {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "Solo se puede anular un período PROCESADO (no pagado).",
         409,
       );
@@ -337,7 +337,7 @@ export class Period {
 
     return this.#db.transaction(async (cliente) => {
       await cliente.query(queries.revertirCuotasDelPeriodo, [periodo.id]);
-      await cliente.query(queries.revertirNovedadesAplicadas, [periodo.id]);
+      await cliente.query(queries.revertirNoveltyesAplicadas, [periodo.id]);
       await cliente.query(queries.deleteDetallesPorPeriodo, [periodo.id]);
       const { rows: borrados } = await cliente.query(queries.deleteRecibosPorPeriodo, [
         periodo.id,

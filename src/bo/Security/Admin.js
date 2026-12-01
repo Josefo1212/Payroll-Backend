@@ -1,6 +1,6 @@
 import { security } from "../../security/Security.js";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 
 const PERFIL_PROTEGIDO = "Superusuario";
 
@@ -140,7 +140,7 @@ export class Admin {
       perfil.nombre_perfil === PERFIL_PROTEGIDO &&
       this.#esCritico(metodo)
     ) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `No se puede quitar ${metodo.subsistema}/${metodo.clase}/${metodo.metodo}: es crítico para que Superusuario administre permisos.`,
         409,
       );
@@ -194,7 +194,7 @@ export class Admin {
         [idSubsistema, nombreLimpio],
       );
       if (duplicado.rows.length > 0) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "Ya existe una opción con ese nombre en el subsistema.",
           409,
         );
@@ -216,7 +216,7 @@ export class Admin {
       };
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "Ya existe una opción con ese nombre en el subsistema.",
           409,
         );
@@ -233,7 +233,7 @@ export class Admin {
     const opcion = await this.#exigirOpcionExistente(id);
 
     if (this.#esOpcionProtegida(opcion) && nombreLimpio !== opcion.opcion) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `La opción ${opcion.subsistema}/${opcion.opcion} no se puede renombrar.`,
         409,
       );
@@ -245,7 +245,7 @@ export class Admin {
         [opcion.subsistema_id, nombreLimpio, id],
       );
       if (duplicado.rows.length > 0) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "Ya existe una opción con ese nombre en el subsistema.",
           409,
         );
@@ -268,7 +268,7 @@ export class Admin {
       });
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           "Ya existe una opción con ese nombre en el subsistema.",
           409,
         );
@@ -281,13 +281,13 @@ export class Admin {
     const id = this.#validarId(opcionId, "opcionId");
 
     if (typeof activo !== "boolean") {
-      throw new ErrorNegocio("activo debe ser un booleano.", 400);
+      throw new BusinessError("activo debe ser un booleano.", 400);
     }
 
     const opcion = await this.#exigirOpcionExistente(id);
 
     if (this.#esOpcionProtegida(opcion) && activo === false) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `La opción ${opcion.subsistema}/${opcion.opcion} no se puede desactivar.`,
         409,
       );
@@ -389,7 +389,7 @@ export class Admin {
       perfil.nombre_perfil === PERFIL_PROTEGIDO &&
       this.#esOpcionProtegida(opcion)
     ) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `No se puede quitar ${opcion.subsistema}/${opcion.opcion}: es crítica para que Superusuario administre el menú.`,
         409,
       );
@@ -439,7 +439,7 @@ export class Admin {
           nombreLimpio,
         ]);
         if (duplicado.rows.length > 0) {
-          throw new ErrorNegocio("Ya existe un perfil con ese nombre.", 409);
+          throw new BusinessError("Ya existe un perfil con ese nombre.", 409);
         }
 
         const perfil = await cliente.query(queries.insertPerfil, [
@@ -507,7 +507,7 @@ export class Admin {
       };
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Ya existe un perfil con ese nombre.", 409);
+        throw new BusinessError("Ya existe un perfil con ese nombre.", 409);
       }
       throw error;
     }
@@ -523,7 +523,7 @@ export class Admin {
       perfil.nombre_perfil === PERFIL_PROTEGIDO &&
       nombreLimpio !== PERFIL_PROTEGIDO
     ) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `El perfil ${PERFIL_PROTEGIDO} no se puede renombrar.`,
         409,
       );
@@ -535,7 +535,7 @@ export class Admin {
         [nombreLimpio, id],
       );
       if (duplicado.rows.length > 0) {
-        throw new ErrorNegocio("Ya existe un perfil con ese nombre.", 409);
+        throw new BusinessError("Ya existe un perfil con ese nombre.", 409);
       }
 
       const { rows } = await this.#db.query(queries.updatePerfil, [
@@ -547,7 +547,7 @@ export class Admin {
       return this.#formatearPerfil(rows[0]);
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Ya existe un perfil con ese nombre.", 409);
+        throw new BusinessError("Ya existe un perfil con ese nombre.", 409);
       }
       throw error;
     }
@@ -557,13 +557,13 @@ export class Admin {
     const id = this.#validarId(perfilId, "perfilId");
 
     if (typeof activo !== "boolean") {
-      throw new ErrorNegocio("activo debe ser un booleano.", 400);
+      throw new BusinessError("activo debe ser un booleano.", 400);
     }
 
     const perfil = await this.#exigirPerfilExistente(id);
 
     if (perfil.nombre_perfil === PERFIL_PROTEGIDO && activo === false) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `El perfil ${PERFIL_PROTEGIDO} no se puede desactivar.`,
         409,
       );
@@ -601,7 +601,7 @@ export class Admin {
 
   #validarNombre = (nombre) => {
     if (typeof nombre !== "string" || !NOMBRE_PERFIL.test(nombre.trim())) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "El nombre del perfil debe tener entre 3 y 50 caracteres alfanuméricos y empezar con una letra.",
         400,
       );
@@ -616,12 +616,12 @@ export class Admin {
     }
 
     if (typeof descripcion !== "string") {
-      throw new ErrorNegocio("La descripción debe ser texto.", 400);
+      throw new BusinessError("La descripción debe ser texto.", 400);
     }
 
     const limpia = descripcion.trim();
     if (limpia.length > 200) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "La descripción no puede superar los 200 caracteres.",
         400,
       );
@@ -635,7 +635,7 @@ export class Admin {
     const perfil = rows[0];
 
     if (!perfil) {
-      throw new ErrorNegocio("El perfil no existe.", 404);
+      throw new BusinessError("El perfil no existe.", 404);
     }
 
     return perfil;
@@ -661,7 +661,7 @@ export class Admin {
     const id = numerico ? Number(valor) : Number.NaN;
 
     if (!Number.isInteger(id) || id <= 0) {
-      throw new ErrorNegocio(`${campo} debe ser un id entero positivo.`, 400);
+      throw new BusinessError(`${campo} debe ser un id entero positivo.`, 400);
     }
 
     return id;
@@ -672,7 +672,7 @@ export class Admin {
     const perfil = rows[0];
 
     if (!perfil || !perfil.activo) {
-      throw new ErrorNegocio("El perfil no existe o está inactivo.", 404);
+      throw new BusinessError("El perfil no existe o está inactivo.", 404);
     }
 
     return perfil;
@@ -688,7 +688,7 @@ export class Admin {
       !metodo.clase_activa ||
       !metodo.subsistema_activo
     ) {
-      throw new ErrorNegocio("El método no existe o está inactivo.", 404);
+      throw new BusinessError("El método no existe o está inactivo.", 404);
     }
 
     return metodo;
@@ -701,7 +701,7 @@ export class Admin {
     const subsistema = rows[0];
 
     if (!subsistema || !subsistema.activo) {
-      throw new ErrorNegocio("El subsistema no existe o está inactivo.", 404);
+      throw new BusinessError("El subsistema no existe o está inactivo.", 404);
     }
 
     return subsistema;
@@ -712,7 +712,7 @@ export class Admin {
     const opcion = await this.#exigirOpcionExistente(opcionId);
 
     if (!opcion.activo || !opcion.subsistema_activo) {
-      throw new ErrorNegocio("La opción no existe o está inactiva.", 404);
+      throw new BusinessError("La opción no existe o está inactiva.", 404);
     }
 
     return opcion;
@@ -725,7 +725,7 @@ export class Admin {
     const opcion = rows[0];
 
     if (!opcion) {
-      throw new ErrorNegocio("La opción no existe.", 404);
+      throw new BusinessError("La opción no existe.", 404);
     }
 
     return opcion;
@@ -756,7 +756,7 @@ export class Admin {
 
   #validarNombreOpcion = (nombre) => {
     if (typeof nombre !== "string" || !NOMBRE_OPCION.test(nombre.trim())) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "El nombre de la opción debe tener entre 2 y 80 caracteres alfanuméricos, empezar con una letra y no llevar guion bajo.",
         400,
       );
@@ -772,7 +772,7 @@ export class Admin {
     const numero = numerico ? Number(orden) : Number.NaN;
 
     if (!Number.isInteger(numero) || numero < 0 || numero > ORDEN_MAX) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `El orden debe ser un entero entre 0 y ${ORDEN_MAX}.`,
         400,
       );

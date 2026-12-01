@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { User } from "../src/bo/Security/User.js";
 import { Security } from "../src/security/Security.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearDbFalso, crearReq, queries } from "./helpers.js";
 
 const dbConDisponibilidad = ({
@@ -71,7 +71,7 @@ test("verificarDisponibilidad informa cada campo ocupado", async () => {
   assert.equal(resultado.campos.cedula.disponible, false);
 });
 
-test("verificarDisponibilidad normaliza username y correo como el alta", async () => {
+test("verificarDisponibilidad normaliza username y email como el alta", async () => {
   const db = dbConDisponibilidad();
   const resultado = await crearUsuario(db).verificarDisponibilidad({
     username: "Ana.Perez",
@@ -95,7 +95,7 @@ test("los mensajes de ocupado nombran el campo", async () => {
   );
   assert.equal(
     resultado.campos.email.mensaje,
-    "Ya existe una persona con ese correo.",
+    "Ya existe una persona con ese email.",
   );
   assert.equal(
     resultado.campos.username.mensaje,
@@ -111,7 +111,7 @@ test("verificarDisponibilidad limita las consultas por usuario o IP", async () =
   }
   await assert.rejects(
     () => crearUsuario(db, req).verificarDisponibilidad({ username: "ana" }),
-    (error) => error instanceof ErrorNegocio && error.status === 429,
+    (error) => error instanceof BusinessError && error.status === 429,
   );
 });
 
@@ -119,11 +119,11 @@ test("verificarDisponibilidad valida el formato antes de consultar", async () =>
   const db = dbConDisponibilidad();
   await assert.rejects(
     () => crearUsuario(db).verificarDisponibilidad({ username: "ana con espacio" }),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
   await assert.rejects(
     () => crearUsuario(db).verificarDisponibilidad({}),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
   assert.equal(db.llamadas.length, 0);
 });
@@ -160,7 +160,7 @@ test("registrar devuelve detalles estructurados en el 409", async () => {
         password: "abcdefg1",
       }),
     (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 409);
       assert.deepEqual(error.detalles.conflictos, ["username", "cedula", "email"]);
       assert.equal(error.detalles.disponible, false);

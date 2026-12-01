@@ -80,7 +80,7 @@ token en `Security.executeMethod` y revocación de familia en `logout`.
 `Token`/método `refresh` está sembrada en `db/seed-seguridad.sql` (perfil
 `Publico`).
 **Subsistema `Payroll` (nómina) implementado (2026-11-08):** 8 BO en
-`src/bo/Payroll/` (`Cargo`, `Hours`, `Affiliation`, `Concept`, `Novedad`,
+`src/bo/Payroll/` (`Cargo`, `Hours`, `Affiliation`, `Concept`, `Novelty`,
 `Loan`, `Period`, `Receipt`) con consultas propias en
 `src/bo/Payroll/queries.yaml`; `src/services/PayrollCalculator.js`
 (`decimal.js`, 240 h/mes, extra ×1.5, prorrateo por frecuencia, cuotas con
@@ -166,7 +166,7 @@ con guard por nombre de perfil porque `Administrador` comparte el rol
 `superuser`. `pnpm test` 149/149 y `scripts/manual/horas_extras_e2e.mjs` 45/45
 → `HORAS EXTRAS E2E OK`.
 
-**Spec 012 (pre-nómina) implementada (2026-11-15):** `Payroll/PreNomina` con
+**Spec 012 (pre-nómina) implementada (2026-11-15):** `Payroll/PrePayroll` con
 `generar`, `ver`, `guardar`, `eliminar` y `confirmar`, más tres tablas
 (`pre_nomina`, `pre_nomina_recibo`, `pre_nomina_detalle`) y el enum
 `origen_linea` (`CALCULADA`, `RECURRENTE`, `NOVEDAD`, `PRESTAMO`, `LEY`,
@@ -179,7 +179,7 @@ borrador en la misma transacción. `src/bo/Payroll/PayrollWriter.js` concentra
 el cálculo y la escritura que antes vivía dentro de `Period.procesar`, que
 ahora responde `409` si hay borrador sin confirmar; `Period.listar`/`ver`
 exponen `preNominaId`/`preNominaVersion` (`ver` además `preNomina`). Permisos
-solo `RRHH` y `Superusuario`, más la opción de menú `PreNomina` (Payroll,
+solo `RRHH` y `Superusuario`, más la opción de menú `PrePayroll` (Payroll,
 orden 10). `pnpm test` 202/202 (40 en `test/preNomina.test.js`) y
 `scripts/manual/pre_nomina_e2e.mjs` 143/143 → `PRE NOMINA E2E OK`. Diagrama
 `archify` refrescado (nodo `PayrollWriter`, `pre_nomina*` en Neon y vista
@@ -211,7 +211,7 @@ esquema ni de topología.
 
 **Spec 014 (PDF del recibo) implementada (2026-11-19):** `Payroll/Receipt`
 suma `generarPdf(reciboId)`, que arma el PDF en el servidor con `pdfkit`
-(`src/services/ReciboPdfService.js`) y devuelve
+(`src/services/ReceiptPdfService.js`) y devuelve
 `{ nombreArchivo, mimeType, tamanioBytes, contenidoBase64 }` por `/execute`.
 Los gestores (`RRHH`, `GerenteRRHH`, `Administrador`, `Superusuario`)
 descargan cualquier recibo; `Empleado` solo el suyo, y esa pertenencia se
@@ -256,13 +256,13 @@ repetibles.
 públicos por lista blanca explícita en `Security.executeMethod`. Token de 32
 bytes en base64url; en la BD solo su SHA-256 hex, con vencimiento de 30 min,
 un solo uso e invalidación de los anteriores. `solicitar` no enumera cuentas,
-registra el intento y limita a 3 por correo/IP en 60 min; el destinatario sale
+registra el intento y limita a 3 por email/IP en 60 min; el destinatario sale
 de `persona.email`. `restablecer` es transaccional: cambia el hash, limpia el
 bloqueo, revoca refresh tokens, borra sesiones y limpia las cookies de token.
 Migración `020_recuperacion_clave.sql` (3 tablas, 2 enums, clase y 3 métodos
 con permisos a los 5 perfiles) y `db/schema.dbml` v13 (36 tablas). La cola
-`notificacion_correo` (outbox) la escribe el BO y la envía
-`scripts/envio-correos.mjs` (`pnpm correos`): `--simular`, proveedor `falso`
+`notificacion_email` (outbox) la escribe el BO y la envía
+`scripts/envio-emails.mjs` (`pnpm emails`): `--simular`, proveedor `falso`
 por defecto o `http` con `CORREO_API_URL`/`CORREO_API_KEY`, sin SMTP.
 `pnpm test` 281/281. Diagrama `archify` refrescado (validate 9/9, visual-check
 OK en los cuatro tamaños). **Aplicada en Neon** el 2026-11-22 (33 → 36 tablas):
@@ -282,13 +282,13 @@ mutaciones a no-Superusuario y es idempotente (verificada dos veces con
 `ROLLBACK`: 97 métodos y 245 permisos antes y después). No hay cambio de
 esquema ni opción de menú nueva: `Payroll/Cargos` ya existía para
 `Superusuario` y `Administrador`. `pnpm test` **368/368** y verificación real
-**24/24** con cargo temporal limpiado. Front: `CargoService` y `CargosPage`
+**24/24** con cargo temporal limpiado. Front: `CargoService` y `PositionsPage`
 con guard por `hasProfile(user, 'Superusuario')`; `pnpm build` y `pnpm test`
 **93/93**. Diagrama `archify` refrescado (finalize showcase y visual-check en
 1440×900 y 2048×1320).
 
 **Pendiente:** el endpoint del menú y el front (Fase 5), la pantalla
-`/payroll/pre-nomina` y los contratos de resumen, PDF y despidos (el documento
+`/payroll/pre-payroll` y los contratos de resumen, PDF y despidos (el documento
 `PROMPT-FRONT-NOMINA.md` del repo del front), y migrar las consultas de
 `queries.yaml` a los BO.
 
@@ -396,7 +396,7 @@ src/routes/routes.js         router montado en /api (POST /execute)
 src/security/Security.js     objeto de seguridad, mapas, reflexión
 src/bo/<Subsistema>/<Clase>.js  objetos de negocio (nombres en inglés; la clase igual al archivo)
 src/services/<Clase>.js      lógica reutilizable sin BD ni sesión (PasswordService, PermissionKeyService, TokenService)
-src/errors/                  ErrorNegocio y utilidades de log
+src/errors/                  BusinessError y utilidades de log
 db/init.sql                  esquema base, se corre una vez (v8, 27 tablas, sin número)
 db/migrations/NNN_nombre.sql cambios posteriores sobre base con datos (número primero)
 db/schema.dbml               modelo completo para dbdiagram.io (init.sql + migraciones)
@@ -450,7 +450,7 @@ gana la práctica.
 El modelo objetivo es la **v8 (27 tablas)**, consolidado en `db/init.sql`
 (un solo archivo en snake_case minúscula). Las migraciones agregan tablas
 (`registro_horas` en la 004; `pre_nomina`, `pre_nomina_recibo` y
-`pre_nomina_detalle` en la 014; `despido` en la 018; `recuperacion_clave`, `intento_recuperacion` y `notificacion_correo` en la 020) y `db/schema.dbml`
+`pre_nomina_detalle` en la 014; `despido` en la 018; `recuperacion_clave`, `intento_recuperacion` y `notificacion_email` en la 020) y `db/schema.dbml`
 refleja el estado final (v13, 36 tablas).
 Las tablas transaccionales y `persona`/`usuario`/`refresh_token` usan `uuid`;
 las maestras (`perfil`, `subsistema`, `opcion`, `clase`, `metodo`, `concepto`,
@@ -458,7 +458,7 @@ las maestras (`perfil`, `subsistema`, `opcion`, `clase`, `metodo`, `concepto`,
 
 | Grupo | Tablas |
 |---|---|
-| Seguridad: identidad | usuario, perfil, usuario_perfil, refresh_token, recuperacion_clave, intento_recuperacion, notificacion_correo |
+| Seguridad: identidad | usuario, perfil, usuario_perfil, refresh_token, recuperacion_clave, intento_recuperacion, notificacion_email |
 | Seguridad: estructura | subsistema, opcion, clase, metodo |
 | Seguridad: permisos | permiso_opcion, permiso_metodo |
 | Personal | persona, cuenta_bancaria, banco, cargo, contrato, contrato_salario, despido |
@@ -673,7 +673,7 @@ o datos desechables), y ninguna prueba depende de otra.
   traduce el `23505` a `409` con un mensaje que pide regenerar. `Period.procesar`
   ya tenía la misma guarda.
 - **El test con base falsa necesita simular `findPeriodoByIdForUpdate` y
-  `findPreNominaByPeriodo`.** Al refactorizar `Period.procesar` cambian las
+  `findPrePayrollByPeriodo`.** Al refactorizar `Period.procesar` cambian las
   consultas que ejecuta; si el doble no las conoce, el test falla con
   "Consulta no simulada" y no con el comportamiento real.
 - **`archify` no admite tarjetas de más: el visor desborda el alto.** Con
@@ -774,7 +774,7 @@ o datos desechables), y ninguna prueba depende de otra.
   No procesa períodos: verificar la inclusión en la nómina con la consulta
   del período y el prorrateo con el calculador evita tocar los recibos y las
   cuotas de la demo. `despido` se borra antes que `contrato` por la FK.
-- **Un período `PROCESADO` no admite pre-nómina.** `PreNomina.generar` exige
+- **Un período `PROCESADO` no admite pre-nómina.** `PrePayroll.generar` exige
   `BORRADOR`, igual que `Period.procesar`. El demo movió su borrador de
   ejemplo a `Semana 4 de noviembre 2026`: regenerar sobre la quincena 1 de
   noviembre (ya cerrada) daba `409`. Al ampliar el seed, revisar siempre qué
@@ -797,24 +797,24 @@ o datos desechables), y ninguna prueba depende de otra.
   PostgreSQL intenta bloquear también esas tablas. El orden de bloqueo es
   siempre el mismo para no interbloquear dos restablecimientos simultáneos.
 - **Un `429` de recuperación se cuenta antes de buscar la cuenta.** El intento
-  se registra siempre (exista o no el correo) y el límite se aplica primero;
+  se registra siempre (exista o no el email) y el límite se aplica primero;
   si se buscara la cuenta antes, un atacante podría medir el tiempo para
   enumerar usuarios. La pausa fija de 120 ms cierra ese canal.
-- **El destinatario del correo nunca viene del cliente.** `solicitar` toma
+- **El destinatario del email nunca viene del cliente.** `solicitar` toma
   `persona.email` de la fila encontrada; un parámetro `destinatario` distinto
-  del correo buscado se ignora. Así no se puede usar el enlace para enviar
-  correo a terceros.
+  del email buscado se ignora. Así no se puede usar el enlace para enviar
+  email a terceros.
 - **La cola se escribe en la transacción, el envío va después del `COMMIT`.**
-  Si el envío falla, el token ya quedó guardado y el correo queda `FALLIDO`
+  Si el envío falla, el token ya quedó guardado y el email queda `FALLIDO`
   para reintentar; si se enviara dentro de la transacción, un rollback
-  dejaría un correo con un enlace que no existe.
+  dejaría un email con un enlace que no existe.
 - **`--simular` no marca nada como enviado.** Solo imprime los pendientes; con
   `--proveedor falso` sí se marcan (para las pruebas). Mezclarlos dejaría la
   cola vacía sin que nadie recibiera el enlace.
-- **Riesgo residual: el cuerpo de `notificacion_correo` sí contiene el token
+- **Riesgo residual: el cuerpo de `notificacion_email` sí contiene el token
   en claro.** `recuperacion_clave` guarda solo el SHA-256, pero la outbox
   necesita el enlace para enviarlo; mientras esté `PENDIENTE` (y después, para
-  auditoría) el texto del correo lo expone a quien pueda leer esa tabla.
+  auditoría) el texto del email lo expone a quien pueda leer esa tabla.
   Es inherente al patrón outbox: el hasheo es irreversible. Mitigación:
   acceso restringido a la BD, el token se consume en un solo uso y vence en
   30 minutos; el envío no se hace dentro de la transacción.
@@ -827,7 +827,7 @@ o datos desechables), y ninguna prueba depende de otra.
 - **`perfil` expone `nombre_perfil`, no `nombre`.** La 023 escrita con
   `pf.nombre` falló con `42703` al aplicarla en Neon. El seed y los BO usan
   `nombre_perfil`; cualquier migración nueva debe filtrar por esa columna.
-- **Un parámetro `varchar` no se compara con un enum sin cast.** `listarCorreos`
+- **Un parámetro `varchar` no se compara con un enum sin cast.** `listarEmails`
   hacía `n.tipo = $1` con `$1::varchar` y PostgreSQL respondía `42883`
   ("operator does not exist: tipo_notificacion = character varying"). Comparar
   `n.tipo::varchar = $1` (y `n.estado::varchar = $2`) resuelve el filtro sin
@@ -892,8 +892,8 @@ se agrega una nueva que la reemplaza.
 
 - **La outbox guarda la referencia; el PDF se genera al enviar.** Encolar el
   PDF inline hacía que un `Period.pagar` fallara si `pdfkit` tenía un problema,
-  dejando la nómina pagada sin correo. Ahora `referencia_tipo`/`referencia_id`
-  viajan con el mensaje y `CorreoWorker` llama a `ReciboPdfService` justo antes
+  dejando la nómina pagada sin email. Ahora `referencia_tipo`/`referencia_id`
+  viajan con el mensaje y `EmailWorker` llama a `ReceiptPdfService` justo antes
   de entregar; si falla, envía sin adjunto y anota `ultimo_error`.
 - **El proveedor por defecto es `desactivado`.** Marcar `ENVIADO` con un
   proveedor `falso` era una mentira operativa: la cola quedaba vacía sin que
@@ -903,21 +903,21 @@ se agrega una nueva que la reemplaza.
   Ambos devuelven `{ disponible, campos, conflictos }`, con un detalle por
   campo. El front no interpreta mensajes de texto para resaltar el input; el
   error 409 incorpora el mismo objeto en `detalles` mediante un tercer
-  argumento opcional de `ErrorNegocio`.
+  argumento opcional de `BusinessError`.
 - **El aviso colectivo es opt-in.** `Employee.despedir` y `Period.pagar`
-  encolan el correo individual de siempre, pero solo publican el aviso al
+  encolan el email individual de siempre, pero solo publican el aviso al
   resto del personal cuando el llamador manda `enviarAvisoColectivo: true`.
   Motivo: un despido o el detalle de la nómina ajena no deben divulgarse por
   defecto; el front no manda esa bandera. Las pruebas cubren ambos caminos.
-- **El contrato del centro de correos usa los valores que espera el front.**
+- **El contrato del centro de emails usa los valores que espera el front.**
   `listar` acepta `RECUPERACION` y lo traduce al valor real del enum
   `RECUPERACION_CLAVE`, y devuelve el nombre del front; además acepta `AVISO`
   para los avisos colectivos (migración 025, fuera de `BEGIN` como las demás
   `ALTER TYPE`). La misma migración crea el índice parcial de
   `proximo_intento` para que el worker no escaneé toda la cola. Motivo: sin la
-  traducción el filtro del front no encontraba los correos de recuperación, y
+  traducción el filtro del front no encontraba los emails de recuperación, y
   sin `AVISO` el filtro era directamente inválido.
-- **Los correos se redactan para personas, no para el código.** Las plantillas
+- **Los emails se redactan para personas, no para el código.** Las plantillas
   traducen `motivo` y `metodo_pago` a texto legible, convierten las fechas ISO
   a `dd/mm/aaaa` y el monto al formato `es-VE`; el asunto de la baja laboral
   pasa a `Notificación de culminación laboral`. La vista previa del front usa
@@ -939,20 +939,20 @@ se agrega una nueva que la reemplaza.
   aleatorio de 32 bytes, SHA-256 en la BD, vencimiento de 30 minutos y
   consumo con `FOR UPDATE OF rc`. Motivo: un token en texto plano en la BD
   convierte cualquier lectura de la tabla en un robo de cuentas; un enlace
-  reutilizable permite secuestrar la sesión aunque el correo se haya leído.
-- **La cola de correos es una outbox, no un envío inline.** `notificacion_correo`
+  reutilizable permite secuestrar la sesión aunque el email se haya leído.
+- **La cola de emails es una outbox, no un envío inline.** `notificacion_email`
   se escribe en la misma transacción que el token; el script
-  `scripts/envio-correos.mjs` la procesa después del `COMMIT`. Motivo: el
+  `scripts/envio-emails.mjs` la procesa después del `COMMIT`. Motivo: el
   profesor pidió un script separado y sin SMTP, y un proveedor caído no debe
-  impedir que se cree el enlace ni dejar un token sin correo.
+  impedir que se cree el enlace ni dejar un token sin email.
 - **Falso por defecto, HTTP opcional, sin dependencias nuevas.** El script
   usa `fetch` contra `CORREO_API_URL` con `Bearer CORREO_API_KEY`; sin
   credenciales se queda en `falso` y `--simular` solo imprime. Motivo: no hay
   proveedor contratado en este entorno y la feature anterior (recibos por
-  correo) aún no tiene cuenta; el adaptador queda listo sin instalar nada.
+  email) aún no tiene cuenta; el adaptador queda listo sin instalar nada.
 - **Restablecer revoca todo, no solo la clave actual.** Además del hash se
   borran los refresh tokens, las sesiones y las cookies del navegador, y se
-  encola un aviso al mismo correo. Motivo: si la clave se olvidó porque estaba
+  encola un aviso al mismo email. Motivo: si la clave se olvidó porque estaba
   comprometida, dejar una sesión viva deja la puerta abierta.
 
 ### 2026-11-20
@@ -960,7 +960,7 @@ se agrega una nueva que la reemplaza.
 - **La opción `Reportes` es solo de `RRHH` y `Superusuario`.** Se siembra con
   la migración de datos 019 y el `DELETE` final revierte cualquier grant que
   el seed hubiera concedido a otros perfiles al reejecutarse. Motivo: es la
-  misma audiencia de `Personas`, `Despidos` y `PreNomina`; `Administrador`
+  misma audiencia de `Personas`, `Despidos` y `PrePayroll`; `Administrador`
   opera `Payroll` pero no administra ni reporta la nómina completa.
 - **La pantalla de reportes no agrega contrato de API.** Reutiliza los cuatro
   métodos ya sembrados para el resumen, el detalle de períodos y el PDF.
@@ -1068,7 +1068,7 @@ se agrega una nueva que la reemplaza.
   `qs 6.16.0`, ambos transitivos de `express`. En pnpm 12 los overrides viven
   en `pnpm-workspace.yaml`, no en `package.json`.
 - **Los topes de texto viven en un solo servicio y en un solo módulo del
-  front.** `src/services/TextoService.js` (backend) y
+  front.** `src/services/TextService.js` (backend) y
   `src/constants/inputLimits.ts` (front) replican los `varchar` de la BD. Un
   campo nuevo toma su valor de ahí: el backend responde `400` con el máximo y
   el front corta con `maxLength`, en vez de dejar que cada pantalla invente su
@@ -1098,7 +1098,7 @@ se agrega una nueva que la reemplaza.
   El backend calcula `editable`, el front no lo adivina.
 - **`PayrollWriter` concentra cálculo y escritura.** Vive en
   `src/bo/Payroll/PayrollWriter.js`, no está sembrado en `metodo` y no es
-  invocable por `/execute`; `Period.procesar` y `PreNomina.confirmar` lo usan.
+  invocable por `/execute`; `Period.procesar` y `PrePayroll.confirmar` lo usan.
   Motivo: el borrador y el recibo final eran dos copias del mismo cálculo que
   tarde o temprano divergen.
 - **`Period.procesar` responde `409` si hay borrador sin confirmar.** Motivo:
@@ -1107,7 +1107,7 @@ se agrega una nueva que la reemplaza.
 - **Permisos solo para `RRHH` y `Superusuario`.** `Administrador` opera el
   resto de `Payroll` pero no la pre-nómina; `Empleado` no la ve. El front
   valida por **nombre de perfil** (`RRHH`/`Superusuario`), no por rol, porque
-  `Administrador` comparte el rol `superuser`. La opción de menú `PreNomina`
+  `Administrador` comparte el rol `superuser`. La opción de menú `PrePayroll`
   (Payroll, orden 10) se siembra con los mismos dos perfiles.
 
 ### 2026-11-10
@@ -1302,7 +1302,7 @@ se agrega una nueva que la reemplaza.
 - **Salario con historial** en `Contrato_salario`: un aumento es una fila
   nueva. La fecha de ingreso y egreso se derivan de `Contrato`, no se
   guardan en `Persona`.
-- **Bonos:** puntuales por `Novedad`; recurrentes por `Concepto_persona`.
+- **Bonos:** puntuales por `Novelty`; recurrentes por `Concepto_persona`.
 - **Una sola moneda.** Se quitaron `Moneda` y `Tasa_cambio`.
 - **Pago dentro de `Recibo_pago`** (sin tabla `Pago`): un recibo se paga una
   vez. Se separa si aparecen pagos parciales.
@@ -1331,7 +1331,7 @@ se agrega una nueva que la reemplaza.
 | **5. Front** | Login, menú desde `PermissionOptionMap`, componentes `ui-*` | El menú sale del servidor, no está escrito a mano |
 | **6. Contratos y salarios** | `Contrato`, `Contrato_salario` (historial de aumentos) | Base del cálculo: sin contrato y salario no hay nómina |
 | **7. Aportes de ley y afiliaciones** | `Tipo_aporte_ley`, `Parametro_aporte_ley`, `Afiliacion_ley` | Dependen de Persona y de los conceptos |
-| **8. Novedades y conceptos recurrentes** | `Novedad`, `Concepto_persona` | Alimentan el procesamiento del período |
+| **8. Noveltyes y conceptos recurrentes** | `Novelty`, `Concepto_persona` | Alimentan el procesamiento del período |
 | **9. Procesar período y generar recibos** | `Periodo_Nomina`, `Recibo_pago`, `Detalle_recibo` | Es la pieza más sensible; se hace con todo lo anterior estable |
 | **10. Préstamos y cuotas** | `Prestamo`, `Cuota_prestamo` | Incremento sobre el recibo; al final del dominio |
 | **11. Logs, validación y despliegue** | Bitácora de eventos, endurecer validaciones, entregar desplegado | Cierra lo que se defiende |

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CorreoService, sanearError } from "../src/services/CorreoService.js";
+import { EmailService, sanearError } from "../src/services/EmailService.js";
 
 const base = {
   CORREO_REMITENTE: "nomina@example.test",
@@ -8,7 +8,7 @@ const base = {
 };
 
 test("estado() informa del proveedor y del motivo sin exponer secretos", () => {
-  const servicio = new CorreoService({ entorno: { ...base } });
+  const servicio = new EmailService({ entorno: { ...base } });
   const estado = servicio.estado();
 
   assert.equal(estado.proveedor, "desactivado");
@@ -23,7 +23,7 @@ test("estado() informa del proveedor y del motivo sin exponer secretos", () => {
 });
 
 test("smtp sin host no está configurado y explica qué falta", () => {
-  const servicio = new CorreoService({
+  const servicio = new EmailService({
     entorno: { ...base, CORREO_PROVEEDOR: "smtp" },
   });
   assert.equal(servicio.estado().configurado, false);
@@ -33,7 +33,7 @@ test("smtp sin host no está configurado y explica qué falta", () => {
 test("consola está prohibida en producción", () => {
   assert.throws(
     () =>
-      new CorreoService({
+      new EmailService({
         entorno: { ...base, CORREO_PROVEEDOR: "consola", NODE_ENV: "production" },
       }),
     /prohibido en producción/,
@@ -41,7 +41,7 @@ test("consola está prohibida en producción", () => {
 });
 
 test("el proveedor consola entrega y devuelve su nombre", async () => {
-  const servicio = new CorreoService({
+  const servicio = new EmailService({
     entorno: { ...base, CORREO_PROVEEDOR: "consola" },
   });
   const lineas = [];

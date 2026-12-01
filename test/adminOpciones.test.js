@@ -4,7 +4,7 @@ import { security } from "../src/security/Security.js";
 import { Admin } from "../src/bo/Security/Admin.js";
 import { queries } from "../src/bo/Security/loader.js";
 import { llaveOpcion } from "../src/services/PermissionKeyService.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const dbOriginal = security.db;
@@ -439,7 +439,7 @@ test("crearOpcion inserta una opción nueva sin permisos", async () => {
 test("crearOpcion rechaza un nombre repetido en el mismo subsistema", async () => {
   await assert.rejects(
     () => admin.crearOpcion(2, "periodos", "", 1),
-    (error) => error instanceof ErrorNegocio && error.status === 409,
+    (error) => error instanceof BusinessError && error.status === 409,
   );
 
   assert.equal(
@@ -475,7 +475,7 @@ test("crearOpcion valida el borde antes de tocar la base", async () => {
   for (const params of casos) {
     await assert.rejects(
       () => admin.crearOpcion(...params),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `crearOpcion(${JSON.stringify(params).slice(0, 60)})`,
     );
   }
@@ -485,7 +485,7 @@ test("crearOpcion responde 404 si el subsistema no existe o está inactivo", asy
   for (const subsistemaId of [99, 3]) {
     await assert.rejects(
       () => admin.crearOpcion(subsistemaId, "Valido", "", 1),
-      (error) => error instanceof ErrorNegocio && error.status === 404,
+      (error) => error instanceof BusinessError && error.status === 404,
     );
   }
 });
@@ -510,7 +510,7 @@ test("editarOpcion no permite renombrar una opción protegida", async () => {
   await assert.rejects(
     () => admin.editarOpcion(2, "OtraOpcion", "Opciones de menú", 5),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 409 &&
       /no se puede renombrar/.test(error.message),
   );
@@ -529,7 +529,7 @@ test("editarOpcion sí permite cambiar descripción y orden de una protegida", a
 test("editarOpcion rechaza un nombre que ya usa otra opción del subsistema", async () => {
   await assert.rejects(
     () => admin.editarOpcion(1, "opciones", "Choque", 2),
-    (error) => error instanceof ErrorNegocio && error.status === 409,
+    (error) => error instanceof BusinessError && error.status === 409,
   );
 
   assert.equal(opcionPorId(estado, 1).nombre, "Usuarios");
@@ -538,7 +538,7 @@ test("editarOpcion rechaza un nombre que ya usa otra opción del subsistema", as
 test("editarOpcion responde 404 si la opción no existe", async () => {
   await assert.rejects(
     () => admin.editarOpcion(99, "Valido", "", 1),
-    (error) => error instanceof ErrorNegocio && error.status === 404,
+    (error) => error instanceof BusinessError && error.status === 404,
   );
 });
 
@@ -565,7 +565,7 @@ test("cambiarEstadoOpcion no permite desactivar una opción protegida", async ()
   await assert.rejects(
     () => admin.cambiarEstadoOpcion(2, false),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 409 &&
       /no se puede desactivar/.test(error.message),
   );
@@ -593,7 +593,7 @@ test("cambiarEstadoOpcion exige un booleano", async () => {
   for (const valor of ["true", 1, 0, null, undefined]) {
     await assert.rejects(
       () => admin.cambiarEstadoOpcion(3, valor),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `activo ${String(valor)}`,
     );
   }
@@ -628,7 +628,7 @@ test("listarPermisosOpcion responde 404 si el perfil no existe o está inactivo"
   for (const perfilId of [99, 4]) {
     await assert.rejects(
       () => admin.listarPermisosOpcion(perfilId),
-      (error) => error instanceof ErrorNegocio && error.status === 404,
+      (error) => error instanceof BusinessError && error.status === 404,
     );
   }
 });
@@ -671,7 +671,7 @@ test("asignarPermisoOpcion responde 404 si la opción no existe o está inactiva
   for (const opcionId of [99, 4]) {
     await assert.rejects(
       () => admin.asignarPermisoOpcion(3, opcionId),
-      (error) => error instanceof ErrorNegocio && error.status === 404,
+      (error) => error instanceof BusinessError && error.status === 404,
     );
   }
 });
@@ -687,11 +687,11 @@ test("asignar y quitar validan los ids", async () => {
   ]) {
     await assert.rejects(
       () => admin.asignarPermisoOpcion(perfilId, opcionId),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
     );
     await assert.rejects(
       () => admin.quitarPermisoOpcion(perfilId, opcionId),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
     );
   }
 });
@@ -728,7 +728,7 @@ test("quitarPermisoOpcion protege las opciones críticas de Superusuario", async
   await assert.rejects(
     () => admin.quitarPermisoOpcion(1, 2),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 409 &&
       /es crítica/.test(error.message),
   );
@@ -749,7 +749,7 @@ test("los métodos nuevos son críticos para Superusuario", async () => {
     await assert.rejects(
       () => admin.quitarPermisoMetodo(1, metodoId),
       (error) =>
-        error instanceof ErrorNegocio &&
+        error instanceof BusinessError &&
         error.status === 409 &&
         /es crítico/.test(error.message),
       `metodo ${metodoId}`,
@@ -791,14 +791,14 @@ test("crearPerfil valida la plantilla", async () => {
   for (const plantillaId of [99, 4]) {
     await assert.rejects(
       () => admin.crearPerfil("Clon", "", plantillaId),
-      (error) => error instanceof ErrorNegocio && error.status === 404,
+      (error) => error instanceof BusinessError && error.status === 404,
       `plantilla ${plantillaId}`,
     );
   }
 
   await assert.rejects(
     () => admin.crearPerfil("Clon", "", "x"),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
 
   const conNull = await admin.crearPerfil("ClonNull", "", null);

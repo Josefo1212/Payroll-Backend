@@ -1,17 +1,17 @@
 import Decimal from "decimal.js";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { esSuperusuario, usuarioIdDeSesion } from "./_scope.js";
-import { aFechaISO, esFechaISOValida } from "./_fechas.js";
-import { correoService, sanearError } from "../../services/CorreoService.js";
-import { correoWorker } from "../../services/CorreoWorker.js";
-import { plantillaCorreoService } from "../../services/PlantillaCorreoService.js";
+import { aFechaISO, esFechaISOValida } from "./_dates.js";
+import { emailService, sanearError } from "../../services/EmailService.js";
+import { emailWorker } from "../../services/EmailWorker.js";
+import { plantillaEmailService } from "../../services/PlantillaEmailService.js";
 import {
   cuerpoHtml,
-  esCorreoValido,
+  esEmailValido,
   notificacionService,
-  validarCorreo,
-} from "../../services/NotificacionService.js";
+  validarEmail,
+} from "../../services/NotificationService.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIPOS = new Set([
@@ -35,7 +35,7 @@ const METODOS_PAGO_TEXTO = {
 const monto = (valor) => new Decimal(valor ?? 0).toFixed(2);
 const nombreDe = (fila) =>
   [fila?.primer_nombre, fila?.primer_apellido].filter(Boolean).join(" ");
-const sinCorreoDe = (recibo) => ({
+const sinEmailDe = (recibo) => ({
   personaId: recibo.persona_id,
   nombre: nombreDe(recibo),
   cedula: recibo.cedula,
@@ -44,7 +44,7 @@ const sinCorreoDe = (recibo) => ({
 
 const exigirUuid = (valor, campo) => {
   if (typeof valor !== "string" || !UUID.test(valor)) {
-    throw new ErrorNegocio(`${campo} debe ser un UUID válido.`, 400);
+    throw new BusinessError(`${campo} debe ser un UUID válido.`, 400);
   }
   return valor;
 };
@@ -56,8 +56,8 @@ const contar = (filas) =>
   );
 
 // Métodos del prototipo: Security.executeMethod los busca con hasOwnProperty
-// sobre Correo.prototype. Los campos flecha de clase NO serían visibles.
-class Correo {
+// sobre Email.prototype. Los campos flecha de clase NO serían visibles.
+class Email {
   constructor(db, req) {
     this.db = db;
     this.req = req;
@@ -73,10 +73,10 @@ class Correo {
     offset = 0,
   } = {}) {
     if (tipo !== null && !TIPOS.has(tipo)) {
-      throw new ErrorNegocio("tipo no es válido.", 400);
+      throw new BusinessError("tipo no es válido.", 400);
     }
     if (estado !== null && !ESTADOS.has(estado)) {
-      throw new ErrorNegocio("estado no es válido.", 400);
+      throw new BusinessError("estado no es válido.", 400);
     }
     if (periodoId !== null) {
       exigirUuid(periodoId, "periodoId");
@@ -87,21 +87,21 @@ class Correo {
     const limiteEntero = Number(limite);
     const offsetEntero = Number(offset);
     if (!Number.isInteger(limiteEntero) || limiteEntero < 1 || limiteEntero > 100) {
-      throw new ErrorNegocio("limite debe ser un entero entre 1 y 100.", 400);
+      throw new BusinessError("limite debe ser un entero entre 1 y 100.", 400);
     }
     if (!Number.isInteger(offsetEntero) || offsetEntero < 0) {
-      throw new ErrorNegocio("offset debe ser un entero mayor o igual a 0.", 400);
+      throw new BusinessError("offset debe ser un entero mayor o igual a 0.", 400);
     }
     const texto = String(busqueda ?? "").trim().slice(0, 120) || null;
     const tipoBD = tipo === "RECUPERACION" ? "RECUPERACION_CLAVE" : tipo;
     const params = [tipoBD, estado, periodoId, personaId, texto, limiteEntero, offsetEntero];
 
-    const [{ rows: correos }, { rows: conteo }] = await Promise.all([
-      this.db.query(queries.listarCorreos, params),
-      this.db.query(queries.contarCorreos, params.slice(0, 5)),
+    const [{ rows: emails }, { rows: conteo }] = await Promise.all([
+      this.db.query(queries.listarEmails, params),
+      this.db.query(queries.contarEmails, params.slice(0, 5)),
     ]);
     return {
-      correos: correos.map((fila) => ({
+      emails: emails.map((fila) => ({
         ...fila,
         tipo: TIPOS_SALIDA[fila.tipo] ?? fila.tipo,
         intentos: Number(fila.intentos ?? 0),
@@ -113,7 +113,7 @@ class Correo {
   }
 
   async estado() {
-    return correoService.estado();
+    return emailService.estado();
   }
 
   async resumen({ periodoId = null } = {}) {
@@ -121,8 +121,8 @@ class Correo {
       exigirUuid(periodoId, "periodoId");
     }
     const [{ rows: porEstado }, { rows: porPeriodo }] = await Promise.all([
-      this.db.query(queries.resumenCorreos),
-      this.db.query(queries.resumenCorreosPorPeriodo),
+      this.db.query(queries.resumenEmails),
+      this.db.query(queries.resumenEmailsPorPeriodo),
     ]);
     const totales = contar(porEstado);
     const periodos = porPeriodo.reduce((acc, fila) => {
@@ -136,9 +136,9 @@ class Correo {
       };
     }, {});
 
-    const proveedor = correoService.estado();
+    const proveedor = emailService.estado();
     return {
-      // Campos del centro de correos (A4). `totales`/`porPeriodo` se mantienen
+      // Campos del centro de emails (A4). `totales`/`porPeriodo` se mantienen
       // para las pantallas que ya consumían este método.
       ...proveedor,
       pendientes: totales.PENDIENTE,
@@ -153,18 +153,18 @@ class Correo {
 
   async ver(id) {
     exigirUuid(id, "id");
-    const { rows } = await this.db.query(queries.findCorreoPorIdDetalle, [id]);
+    const { rows } = await this.db.query(queries.findEmailPorIdDetalle, [id]);
     if (!rows[0]) {
-      throw new ErrorNegocio("El correo no existe.", 404);
+      throw new BusinessError("El email no existe.", 404);
     }
     return rows[0];
   }
 
-  // Resumen del pago de un período: cuántos recibos tienen correo y quiénes
+  // Resumen del pago de un período: cuántos recibos tienen email y quiénes
   // no. No envía ni encola nada; es la vista previa del modal de pago.
   async vistaPreviaPagoPeriodo(periodoId) {
     exigirUuid(periodoId, "periodoId");
-    const { rows } = await this.db.query(queries.findRecibosParaCorreoPorPeriodo, [
+    const { rows } = await this.db.query(queries.findRecibosParaEmailPorPeriodo, [
       periodoId,
     ]);
     const lista = rows.map((recibo) => ({
@@ -172,13 +172,13 @@ class Correo {
       personaId: recibo.persona_id,
       nombre: nombreDe(recibo),
       cedula: recibo.cedula,
-      email: esCorreoValido(recibo.email) ? recibo.email.toLowerCase() : null,
-      conCorreo: esCorreoValido(recibo.email),
+      email: esEmailValido(recibo.email) ? recibo.email.toLowerCase() : null,
+      conEmail: esEmailValido(recibo.email),
     }));
     return {
       total: lista.length,
-      conCorreo: lista.filter((item) => item.conCorreo).length,
-      sinCorreo: lista.filter((item) => !item.conCorreo).length,
+      conEmail: lista.filter((item) => item.conEmail).length,
+      sinEmail: lista.filter((item) => !item.conEmail).length,
       lista,
     };
   }
@@ -186,8 +186,8 @@ class Correo {
   async resumenPeriodo(periodoId) {
     exigirUuid(periodoId, "periodoId");
     const [{ rows: recibos }, { rows: conteos }] = await Promise.all([
-      this.db.query(queries.findRecibosParaCorreoPorPeriodo, [periodoId]),
-      this.db.query(queries.resumenCorreosPorPeriodo),
+      this.db.query(queries.findRecibosParaEmailPorPeriodo, [periodoId]),
+      this.db.query(queries.resumenEmailsPorPeriodo),
     ]);
     const porEstado = contar(
       conteos
@@ -199,7 +199,7 @@ class Correo {
       enviados: porEstado.ENVIADO,
       pendientes: porEstado.PENDIENTE + porEstado.ENVIANDO,
       fallidos: porEstado.FALLIDO,
-      sinCorreo: recibos.filter((recibo) => !esCorreoValido(recibo.email)).map(sinCorreoDe),
+      sinEmail: recibos.filter((recibo) => !esEmailValido(recibo.email)).map(sinEmailDe),
     };
   }
 
@@ -209,23 +209,23 @@ class Correo {
     const { personaId, motivo, fecha, descripcion } = datos ?? {};
     exigirUuid(personaId, "personaId");
     if (typeof motivo !== "string" || motivo.trim() === "") {
-      throw new ErrorNegocio("motivo es obligatorio.", 400);
+      throw new BusinessError("motivo es obligatorio.", 400);
     }
     if (!esFechaISOValida(fecha)) {
-      throw new ErrorNegocio("fecha debe tener formato YYYY-MM-DD.", 400);
+      throw new BusinessError("fecha debe tener formato YYYY-MM-DD.", 400);
     }
-    const { rows } = await this.db.query(queries.findPersonaParaCorreo, [personaId]);
+    const { rows } = await this.db.query(queries.findPersonaParaEmail, [personaId]);
     const persona = rows[0];
     if (!persona) {
-      throw new ErrorNegocio("La persona no existe.", 404);
+      throw new BusinessError("La persona no existe.", 404);
     }
     let destinatario = null;
     try {
-      destinatario = validarCorreo(persona.email, { opcional: true });
+      destinatario = validarEmail(persona.email, { opcional: true });
     } catch {
       destinatario = null;
     }
-    const mensaje = plantillaCorreoService.construir("DESPIDO", {
+    const mensaje = plantillaEmailService.construir("DESPIDO", {
       nombre: nombreDe(persona),
       motivo,
       fecha,
@@ -243,17 +243,17 @@ class Correo {
   // Una sola consulta para toda la página: el front no hace N llamadas.
   async estadoPorReferencia(tipo, ids = []) {
     if (!REFERENCIAS.has(tipo)) {
-      throw new ErrorNegocio("tipo no es válido.", 400);
+      throw new BusinessError("tipo no es válido.", 400);
     }
     if (!Array.isArray(ids) || ids.length > 200) {
-      throw new ErrorNegocio("ids debe tener como máximo 200 elementos.", 400);
+      throw new BusinessError("ids debe tener como máximo 200 elementos.", 400);
     }
     const validos = ids.map((id) => exigirUuid(id, "ids"));
     if (validos.length === 0) {
       return {};
     }
     const referenciaTipo = tipo === "RECIBO_PAGO" ? "RECIBO" : tipo;
-    const { rows } = await this.db.query(queries.correosPorReferencia, [
+    const { rows } = await this.db.query(queries.emailsPorReferencia, [
       referenciaTipo,
       validos,
     ]);
@@ -271,13 +271,13 @@ class Correo {
     }, {});
   }
 
-  // Recupera pagos a los que no se les envió recibo (o se agregó el correo
+  // Recupera pagos a los que no se les envió recibo (o se agregó el email
   // después). Respeta la idempotencia por referencia y estado.
   async encolarRecibosPeriodo(periodoId) {
     exigirUuid(periodoId, "periodoId");
     const creadoPor = usuarioIdDeSesion(this.req);
     const { rows: recibos } = await this.db.query(
-      queries.findRecibosParaCorreoPorPeriodo,
+      queries.findRecibosParaEmailPorPeriodo,
       [periodoId],
     );
     const etiquetaPeriodo = String(
@@ -292,11 +292,11 @@ class Correo {
       let encolados = 0;
       let omitidos = 0;
       for (const recibo of recibos) {
-        if (!esCorreoValido(recibo.email)) {
+        if (!esEmailValido(recibo.email)) {
           omitidos += 1;
           continue;
         }
-        const { rows: previos } = await cliente.query(queries.correosPorReferencia, [
+        const { rows: previos } = await cliente.query(queries.emailsPorReferencia, [
           "RECIBO",
           [recibo.id],
         ]);
@@ -304,7 +304,7 @@ class Correo {
           omitidos += 1;
           continue;
         }
-        const mensaje = plantillaCorreoService.construir("RECIBO_PAGO", {
+        const mensaje = plantillaEmailService.construir("RECIBO_PAGO", {
           nombre: nombreDe(recibo),
           periodo: etiquetaPeriodo,
           fechaPago: recibo.fecha_pago ? aFechaISO(recibo.fecha_pago) : "",
@@ -338,28 +338,28 @@ class Correo {
 
   async reintentar(ids = []) {
     if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200) {
-      throw new ErrorNegocio("ids debe tener entre 1 y 200 elementos.", 400);
+      throw new BusinessError("ids debe tener entre 1 y 200 elementos.", 400);
     }
     const validos = ids.map((id) => exigirUuid(id, "ids"));
-    const { rows } = await this.db.query(queries.reintentarCorreosPorIds, [validos]);
-    const resultado = await correoWorker.procesarAhora({ ids: validos });
+    const { rows } = await this.db.query(queries.reintentarEmailsPorIds, [validos]);
+    const resultado = await emailWorker.procesarAhora({ ids: validos });
     return { reencolados: rows.length, ...resultado };
   }
 
   async enviarPrueba(destinatario) {
     if (!esSuperusuario(this.req)) {
-      throw new ErrorNegocio("Solo un Superusuario puede enviar correos de prueba.", 403);
+      throw new BusinessError("Solo un Superusuario puede enviar emails de prueba.", 403);
     }
-    const correo = validarCorreo(destinatario);
+    const email = validarEmail(destinatario);
     const texto =
-      "Este es un correo de prueba del sistema de nómina Onyx. " +
+      "Este es un email de prueba del sistema de nómina Onyx. " +
       "Si lo recibiste, la configuración de envío funciona correctamente.";
     try {
-      await correoService.enviar({
-        destinatario: correo,
-        asunto: "Correo de prueba — Onyx Nómina",
+      await emailService.enviar({
+        destinatario: email,
+        asunto: "Email de prueba — Onyx Nómina",
         texto,
-        html: cuerpoHtml(texto, "Correo de prueba — Onyx Nómina"),
+        html: cuerpoHtml(texto, "Email de prueba — Onyx Nómina"),
         adjuntos: [],
       });
       return { ok: true };
@@ -374,86 +374,86 @@ class Correo {
     }
     const validos = Array.isArray(ids) ? ids.map((id) => exigirUuid(id, "ids")) : null;
     if (validos && validos.length > 200) {
-      throw new ErrorNegocio("ids no puede tener más de 200 elementos.", 400);
+      throw new BusinessError("ids no puede tener más de 200 elementos.", 400);
     }
-    return correoWorker.procesarAhora({
+    return emailWorker.procesarAhora({
       periodoId,
       ids: validos?.length ? validos : null,
     });
   }
 
-  async reenviar(correoId) {
-    exigirUuid(correoId, "correoId");
-    const { rows } = await this.db.query(queries.findCorreoPorId, [correoId]);
-    const correo = rows[0];
-    if (!correo) {
-      throw new ErrorNegocio("El correo no existe.", 404);
+  async reenviar(emailId) {
+    exigirUuid(emailId, "emailId");
+    const { rows } = await this.db.query(queries.findEmailPorId, [emailId]);
+    const email = rows[0];
+    if (!email) {
+      throw new BusinessError("El email no existe.", 404);
     }
-    if (!["FALLIDO", "ENVIADO"].includes(correo.estado)) {
-      throw new ErrorNegocio(
-        "Solo se pueden reenviar correos ENVIADOS o FALLIDOS.",
+    if (!["FALLIDO", "ENVIADO"].includes(email.estado)) {
+      throw new BusinessError(
+        "Solo se pueden reenviar emails ENVIADOS o FALLIDOS.",
         409,
       );
     }
-    const { rows: actualizados } = await this.db.query(queries.reenviarCorreo, [correoId]);
+    const { rows: actualizados } = await this.db.query(queries.reenviarEmail, [emailId]);
     if (!actualizados[0]) {
-      throw new ErrorNegocio("No se pudo reencolar el correo.", 409);
+      throw new BusinessError("No se pudo reencolar el email.", 409);
     }
     return actualizados[0];
   }
 
   async plantillas() {
-    return plantillaCorreoService.listar();
+    return plantillaEmailService.listar();
   }
 
   async vistaPrevia(clave, datos = {}) {
     try {
-      return plantillaCorreoService.vistaPrevia(clave, datos);
+      return plantillaEmailService.vistaPrevia(clave, datos);
     } catch (error) {
-      throw new ErrorNegocio(error.message, 400);
+      throw new BusinessError(error.message, 400);
     }
   }
 
   async actualizarEmail(personaId, email) {
     exigirUuid(personaId, "personaId");
-    const correo = validarCorreo(email);
-    const { rows: personas } = await this.db.query(queries.findPersonaParaCorreo, [
+    const email = validarEmail(email);
+    const { rows: personas } = await this.db.query(queries.findPersonaParaEmail, [
       personaId,
     ]);
     if (!personas[0]) {
-      throw new ErrorNegocio("La persona no existe.", 404);
+      throw new BusinessError("La persona no existe.", 404);
     }
     try {
       const { rows } = await this.db.query(queries.actualizarEmailPersona, [
         personaId,
-        correo,
+        email,
       ]);
       return { persona: rows[0] };
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Ese correo ya está registrado.", 409);
+        throw new BusinessError("Ese email ya está registrado.", 409);
       }
       throw error;
     }
   }
 
-  async enviarCorreoDespido(despidoId, nota = null) {
+  async enviarEmailDespido(despidoId, nota = null) {
     exigirUuid(despidoId, "despidoId");
     const creadoPor = usuarioIdDeSesion(this.req);
-    const { rows } = await this.db.query(queries.findDespidoParaCorreo, [despidoId]);
+    const { rows } = await this.db.query(queries.findDespidoParaEmail, [despidoId]);
     const despido = rows[0];
     if (!despido) {
-      throw new ErrorNegocio("El despido no existe.", 404);
+      throw new BusinessError("El despido no existe.", 404);
     }
-    const destinatario = validarCorreo(despido.email, { opcional: true });
+    const destinatario = validarEmail(despido.email, { opcional: true });
     if (!destinatario) {
-      throw new ErrorNegocio("La persona no tiene un correo válido.", 400);
+      throw new BusinessError("La persona no tiene un email válido.", 400);
     }
 
     const nombre = [despido.primer_nombre, despido.primer_apellido]
       .filter(Boolean)
       .join(" ");
-    const mensaje = plantillaCorreoService.construir("DESPIDO", {
+    const mensaje = plantillaEmailService.construir("DESPIDO", {
       nombre,
       motivo: despido.motivo,
       fecha: despido.fecha_despido,
@@ -462,7 +462,7 @@ class Correo {
     });
     // La referencia es el despido, no un UUID nuevo: así el estado se consulta
     // con estadoPorReferencia('DESPIDO', [despidoId]) y no se duplica el aviso.
-    const { rows: previos } = await this.db.query(queries.correosPorReferencia, [
+    const { rows: previos } = await this.db.query(queries.emailsPorReferencia, [
       "DESPIDO",
       [despidoId],
     ]);
@@ -494,7 +494,7 @@ class Correo {
         { devolverId: true },
       );
       if (!notificacionId) {
-        throw new ErrorNegocio("No se pudo encolar el correo.", 409);
+        throw new BusinessError("No se pudo encolar el email.", 409);
       }
       return {
         id: despidoId,
@@ -506,4 +506,4 @@ class Correo {
   }
 }
 
-export { Correo };
+export { Email };

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { passwordService } from "../../services/PasswordService.js";
 import { tokenService } from "../../services/TokenService.js";
 import {
@@ -68,7 +68,7 @@ export class Session {
 
     if (profiles.length === 0) {
       console.log(`Login fallido: el usuario ${usuario.id} no tiene perfiles asignados.`);
-      throw new ErrorNegocio("El usuario no tiene perfiles asignados.", 403);
+      throw new BusinessError("El usuario no tiene perfiles asignados.", 403);
     }
 
     const sesion = await this.#createSession(usuario, profiles);
@@ -103,7 +103,7 @@ export class Session {
     await passwordService.verificarContraDummy(password);
     await pausaCredenciales();
     console.log(log);
-    throw new ErrorNegocio(mensaje, status);
+    throw new BusinessError(mensaje, status);
   }
 
   async #authenticate(username, password) {
@@ -113,7 +113,7 @@ export class Session {
       typeof password !== "string" ||
       password === ""
     ) {
-      throw new ErrorNegocio("Usuario y contraseña son obligatorios.", 400);
+      throw new BusinessError("Usuario y contraseña son obligatorios.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findUserByUsername, [
@@ -160,7 +160,7 @@ export class Session {
         `Login fallido: contraseña incorrecta para el usuario ${usuario.id} ` +
           `(intentos: ${intentos[0]?.intentos_fallidos ?? "?"}).`,
       );
-      throw new ErrorNegocio(MENSAJE_CREDENCIALES, 401);
+      throw new BusinessError(MENSAJE_CREDENCIALES, 401);
     }
 
     return usuario;

@@ -1,6 +1,6 @@
 -- ==========================================================
 -- Migración 024 — nombres de método del BO alineados con el contrato
--- del centro de correos y con la ficha del empleado.
+-- del centro de emails y con la ficha del empleado.
 --
 -- `Security.executeMethod` busca el método por reflexión con
 -- hasOwnProperty sobre el prototipo de la clase: el nombre sembrado en
@@ -14,18 +14,18 @@ SELECT c.id, m.nombre, m.descripcion, true
   FROM clase c
   CROSS JOIN (
     VALUES
-      ('resumenPeriodo', 'Resumen de correos de un período'),
-      ('estadoPorReferencia', 'Estado de correos por recibo o despido'),
-      ('vistaPreviaPagoPeriodo', 'Vista previa de recibos por correo antes de pagar'),
-      ('vistaPreviaDespido', 'Vista previa del correo de despido'),
+      ('resumenPeriodo', 'Resumen de emails de un período'),
+      ('estadoPorReferencia', 'Estado de emails por recibo o despido'),
+      ('vistaPreviaPagoPeriodo', 'Vista previa de recibos por email antes de pagar'),
+      ('vistaPreviaDespido', 'Vista previa del email de despido'),
       ('encolarRecibosPeriodo', 'Encola recibos pendientes de un período pagado'),
       ('enviarPendientes', 'Fuerza una pasada de envío de la outbox'),
-      ('reintentar', 'Reencola correos fallidos y los envía'),
-      ('enviarPrueba', 'Envía un correo de prueba (solo Superusuario)'),
-      ('ver', 'Detalle de un correo')
+      ('reintentar', 'Reencola emails fallidos y los envía'),
+      ('enviarPrueba', 'Envía un email de prueba (solo Superusuario)'),
+      ('ver', 'Detalle de un email')
   ) AS m(nombre, descripcion)
   JOIN subsistema s ON s.id = c.subsistema_id
- WHERE s.nombre = 'Payroll' AND c.nombre = 'Correo'
+ WHERE s.nombre = 'Payroll' AND c.nombre = 'Email'
 ON CONFLICT DO NOTHING;
 
 INSERT INTO metodo (clase_id, nombre, descripcion, activo)
@@ -33,8 +33,8 @@ SELECT c.id, m.nombre, m.descripcion, true
   FROM clase c
   CROSS JOIN (
     VALUES
-      ('actualizarEmail', 'Corrige el correo de una persona'),
-      ('enviarCorreoDespido', 'Encola el correo de un despido antiguo')
+      ('actualizarEmail', 'Corrige el email de una persona'),
+      ('enviarEmailDespido', 'Encola el email de un despido antiguo')
   ) AS m(nombre, descripcion)
   JOIN subsistema s ON s.id = c.subsistema_id
  WHERE s.nombre = 'Payroll' AND c.nombre = 'Employee'
@@ -48,11 +48,11 @@ SELECT DISTINCT pf.id, m.id
   JOIN subsistema s ON s.id = c.subsistema_id
  WHERE pf.nombre_perfil IN ('Superusuario', 'Administrador', 'RRHH')
    AND s.nombre = 'Payroll'
-   AND c.nombre IN ('Correo', 'Employee')
+   AND c.nombre IN ('Email', 'Employee')
    AND m.nombre IN (
      'resumenPeriodo', 'estadoPorReferencia', 'vistaPreviaPagoPeriodo',
      'vistaPreviaDespido', 'encolarRecibosPeriodo', 'enviarPendientes',
-     'reintentar', 'ver', 'actualizarEmail', 'enviarCorreoDespido'
+     'reintentar', 'ver', 'actualizarEmail', 'enviarEmailDespido'
    )
 ON CONFLICT DO NOTHING;
 
@@ -65,7 +65,7 @@ SELECT pf.id, m.id
   JOIN clase c ON c.id = m.clase_id
   JOIN subsistema s ON s.id = c.subsistema_id
  WHERE pf.nombre_perfil = 'Superusuario'
-   AND s.nombre = 'Payroll' AND c.nombre = 'Correo'
+   AND s.nombre = 'Payroll' AND c.nombre = 'Email'
    AND m.nombre = 'enviarPrueba'
 ON CONFLICT DO NOTHING;
 

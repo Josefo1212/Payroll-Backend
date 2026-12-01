@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Employee } from "../src/bo/Payroll/Employee.js";
 import { queries } from "../src/bo/Payroll/loader.js";
 import { queries as sessionQueries } from "../src/bo/Session/loader.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const PERSONA_ID = "22222222-2222-4222-8222-222222222222";
@@ -49,7 +49,7 @@ function crearDb({
   motivos = MOTIVOS,
   tokens = 2,
   sesiones = 1,
-  fallarCorreo = false,
+  fallarEmail = false,
   destinatarios = [],
 } = {}) {
   const llamadas = [];
@@ -126,7 +126,7 @@ function crearDb({
       return { rows: [], rowCount: sesiones };
     }
     if (texto === sessionQueries.insertarNotificacionReferencia) {
-      if (fallarCorreo) {
+      if (fallarEmail) {
         throw new Error("outbox no disponible");
       }
       const notificacion = {
@@ -140,14 +140,14 @@ function crearDb({
         creadoPor: params[10],
       };
       notificaciones.push(notificacion);
-      ejecutadas.push("encolarCorreo");
+      ejecutadas.push("encolarEmail");
       return { rows: [{ id: "not-1" }] };
     }
     if (texto === queries.destinatariosAvisoColectivo) {
       return { rows: destinatarios };
     }
     if (texto === queries.actualizarEmailPersona) {
-      ejecutadas.push("guardarCorreo");
+      ejecutadas.push("guardarEmail");
       return { rows: [{ id: params[0], email: params[1] }] };
     }
     if (texto === queries.listarDespidosRegistro) {
@@ -199,7 +199,7 @@ test("despedir cierra contrato, persona, usuario, tokens y sesiones", async () =
     "desactivarUsuario",
     "revocarTokens",
     "borrarSesiones",
-    "encolarCorreo",
+    "encolarEmail",
   ]);
 
   const insert = db.llamadas.find((llamada) => llamada.texto === queries.insertDespido);
@@ -207,7 +207,7 @@ test("despedir cierra contrato, persona, usuario, tokens y sesiones", async () =
   assert.equal(insert.params[5], USUARIO_ID);
 });
 
-test("despedir encola un correo formal con motivo, fecha y descripción", async () => {
+test("despedir encola un email formal con motivo, fecha y descripción", async () => {
   const db = crearDb();
   const resultado = await crearEmployee(db).despedir(
     PERSONA_ID,
@@ -216,23 +216,23 @@ test("despedir encola un correo formal con motivo, fecha y descripción", async 
     "Renuncia voluntaria",
   );
 
-  assert.equal(resultado.correoEncolado, true);
+  assert.equal(resultado.emailEncolado, true);
   assert.equal(db.notificaciones.length, 1);
-  const correo = db.notificaciones[0];
-  assert.equal(correo.tipo, "DESPIDO");
-  assert.equal(correo.destinatario, "luis@ejemplo.test");
-  assert.equal(correo.referenciaId, DESPIDO_ID);
-  assert.match(correo.asunto, /Notificación de culminación laboral/);
-  assert.match(correo.cuerpo, /por motivo de Renuncia voluntaria/);
-  assert.match(correo.cuerpo, /18\/11\/2026/);
-  assert.match(correo.cuerpo, /Renuncia voluntaria/);
-  assert.ok(!correo.cuerpo.includes("ana@ejemplo.test"));
+  const email = db.notificaciones[0];
+  assert.equal(email.tipo, "DESPIDO");
+  assert.equal(email.destinatario, "luis@ejemplo.test");
+  assert.equal(email.referenciaId, DESPIDO_ID);
+  assert.match(email.asunto, /Notificación de culminación laboral/);
+  assert.match(email.cuerpo, /por motivo de Renuncia voluntaria/);
+  assert.match(email.cuerpo, /18\/11\/2026/);
+  assert.match(email.cuerpo, /Renuncia voluntaria/);
+  assert.ok(!email.cuerpo.includes("ana@ejemplo.test"));
 });
 
 test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", async () => {
   const db = crearDb({
     destinatarios: [
-      // El despedido ya quedó inactivo y recibió su correo individual.
+      // El despedido ya quedó inactivo y recibió su email individual.
       {
         persona_id: PERSONA_ID,
         email: "luis@ejemplo.test",
@@ -247,7 +247,7 @@ test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", as
         primer_apellido: "Díaz",
         es_gestor: false,
       },
-      // Misma persona con dos perfiles de gestión: un solo correo.
+      // Misma persona con dos perfiles de gestión: un solo email.
       {
         persona_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
         email: "rrhh@ejemplo.test",
@@ -264,7 +264,7 @@ test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", as
       },
       {
         persona_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-        email: "correo-no-valido",
+        email: "email-no-valido",
         primer_nombre: "Pedro",
         primer_apellido: "Pérez",
         es_gestor: true,
@@ -287,16 +287,16 @@ test("despedir avisa a todos los activos y a RRHH, sin repetir al despedido", as
   });
   assert.equal(db.notificaciones.length, 3);
   assert.deepEqual(
-    db.notificaciones.map((correo) => correo.destinatario),
+    db.notificaciones.map((email) => email.destinatario),
     ["luis@ejemplo.test", "ana@ejemplo.test", "rrhh@ejemplo.test"],
   );
   const avisos = db.notificaciones.slice(1);
   assert.ok(
     avisos.every(
-      (correo) =>
-        correo.tipo === "DESPIDO" &&
-        correo.referenciaTipo === "DESPIDO_AVISO" &&
-        correo.referenciaId === DESPIDO_ID,
+      (email) =>
+        email.tipo === "DESPIDO" &&
+        email.referenciaTipo === "DESPIDO_AVISO" &&
+        email.referenciaId === DESPIDO_ID,
     ),
   );
   assert.match(avisos[0].cuerpo, /Estimado\/a Ana Díaz/);
@@ -338,12 +338,12 @@ test("despedir no avisa al resto del personal por defecto", async () => {
   });
   assert.equal(db.notificaciones.length, 1);
   assert.deepEqual(
-    db.notificaciones.map((correo) => correo.destinatario),
+    db.notificaciones.map((email) => email.destinatario),
     ["luis@ejemplo.test"],
   );
 });
 
-test("despedir sin email completa el despido sin encolar correo", async () => {
+test("despedir sin email completa el despido sin encolar email", async () => {
   const db = crearDb({ persona: { ...PERSONA, email: null } });
   const resultado = await crearEmployee(db).despedir(
     PERSONA_ID,
@@ -351,14 +351,14 @@ test("despedir sin email completa el despido sin encolar correo", async () => {
     "2026-11-18",
   );
 
-  assert.equal(resultado.correoEncolado, false);
+  assert.equal(resultado.emailEncolado, false);
   assert.equal(db.notificaciones.length, 0);
   assert.equal(resultado.contrato.estado, "FINALIZADO");
 });
 
-test("despedir con un correo almacenado de más de 120 caracteres omite el aviso", async () => {
-  const correo = `${"a".repeat(114)}@x.test`;
-  const db = crearDb({ persona: { ...PERSONA, email: correo } });
+test("despedir con un email almacenado de más de 120 caracteres omite el aviso", async () => {
+  const email = `${"a".repeat(114)}@x.test`;
+  const db = crearDb({ persona: { ...PERSONA, email: email } });
   const original = console.warn;
   console.warn = () => {};
   try {
@@ -367,7 +367,7 @@ test("despedir con un correo almacenado de más de 120 caracteres omite el aviso
       "RENUNCIA",
       "2026-11-18",
     );
-    assert.equal(resultado.correoEncolado, false);
+    assert.equal(resultado.emailEncolado, false);
     assert.equal(db.notificaciones.length, 0);
     assert.equal(resultado.despido.id, DESPIDO_ID);
   } finally {
@@ -376,7 +376,7 @@ test("despedir con un correo almacenado de más de 120 caracteres omite el aviso
 });
 
 test("un fallo al encolar no revierte el despido", async () => {
-  const db = crearDb({ fallarCorreo: true });
+  const db = crearDb({ fallarEmail: true });
   const original = console.error;
   console.error = () => {};
   try {
@@ -385,7 +385,7 @@ test("un fallo al encolar no revierte el despido", async () => {
       "RENUNCIA",
       "2026-11-18",
     );
-    assert.equal(resultado.correoEncolado, false);
+    assert.equal(resultado.emailEncolado, false);
     assert.equal(resultado.despido.id, DESPIDO_ID);
     assert.ok(db.llamadas.some((llamada) => llamada.texto === "COMMIT"));
   } finally {
@@ -412,7 +412,7 @@ test("despedir rechaza persona inexistente con 404", async () => {
   await assert.rejects(
     () => crearEmployee(db).despedir(PERSONA_ID, "RENUNCIA", "2026-11-18"),
     (error) =>
-      error instanceof ErrorNegocio && error.status === 404 && /no existe/.test(error.message),
+      error instanceof BusinessError && error.status === 404 && /no existe/.test(error.message),
   );
   assert.ok(!db.ejecutadas.includes("insertDespido"));
 });
@@ -425,13 +425,13 @@ test("despedir rechaza persona ya inactiva y contrato inexistente con 409", asyn
         "RENUNCIA",
         "2026-11-18",
       ),
-    (error) => error instanceof ErrorNegocio && error.status === 409,
+    (error) => error instanceof BusinessError && error.status === 409,
   );
 
   await assert.rejects(
     () => crearEmployee(crearDb({ contrato: null })).despedir(PERSONA_ID, "RENUNCIA", "2026-11-18"),
     (error) =>
-      error instanceof ErrorNegocio && error.status === 409 && /contrato vigente/.test(error.message),
+      error instanceof BusinessError && error.status === 409 && /contrato vigente/.test(error.message),
   );
 });
 
@@ -440,7 +440,7 @@ test("despedir rechaza un contrato ya despedido con 409", async () => {
   await assert.rejects(
     () => crearEmployee(db).despedir(PERSONA_ID, "RENUNCIA", "2026-11-18"),
     (error) =>
-      error instanceof ErrorNegocio && error.status === 409 && /ya tiene un despido/.test(error.message),
+      error instanceof BusinessError && error.status === 409 && /ya tiene un despido/.test(error.message),
   );
 });
 
@@ -449,24 +449,24 @@ test("despedir valida motivo, fecha real, fecha futura y fecha previa al contrat
 
   await assert.rejects(
     () => employee.despedir(PERSONA_ID, "DESPIDO", "2026-11-18"),
-    (error) => error instanceof ErrorNegocio && error.status === 400 && /motivo/.test(error.message),
+    (error) => error instanceof BusinessError && error.status === 400 && /motivo/.test(error.message),
   );
   await assert.rejects(
     () => employee.despedir(PERSONA_ID, "RENUNCIA", "2026-02-30"),
-    (error) => error instanceof ErrorNegocio && error.status === 400 && /fecha real/.test(error.message),
+    (error) => error instanceof BusinessError && error.status === 400 && /fecha real/.test(error.message),
   );
   await assert.rejects(
     () => employee.despedir(PERSONA_ID, "RENUNCIA", "2999-01-01"),
-    (error) => error instanceof ErrorNegocio && error.status === 400 && /futura/.test(error.message),
+    (error) => error instanceof BusinessError && error.status === 400 && /futura/.test(error.message),
   );
   await assert.rejects(
     () => employee.despedir(PERSONA_ID, "RENUNCIA", "2019-12-31"),
     (error) =>
-      error instanceof ErrorNegocio && error.status === 400 && /anterior al inicio/.test(error.message),
+      error instanceof BusinessError && error.status === 400 && /anterior al inicio/.test(error.message),
   );
   await assert.rejects(
     () => employee.despedir("no-es-uuid", "RENUNCIA", "2026-11-18"),
-    (error) => error instanceof ErrorNegocio && error.status === 400 && /UUID/.test(error.message),
+    (error) => error instanceof BusinessError && error.status === 400 && /UUID/.test(error.message),
   );
 });
 
@@ -480,7 +480,7 @@ test("despedir valida la descripción de más de 250 caracteres", async () => {
         "x".repeat(251),
       ),
     (error) =>
-      error instanceof ErrorNegocio && error.status === 400 && /250/.test(error.message),
+      error instanceof BusinessError && error.status === 400 && /250/.test(error.message),
   );
 });
 
@@ -493,7 +493,7 @@ test("listar valida el estado y devuelve las filas", async () => {
   assert.deepEqual(await employee.listar("ACTIVO"), filas);
   await assert.rejects(
     () => employee.listar("BAJA"),
-    (error) => error instanceof ErrorNegocio && error.status === 400,
+    (error) => error instanceof BusinessError && error.status === 400,
   );
 });
 
@@ -507,7 +507,7 @@ test("ver devuelve persona, contratos y despidos; 404 si no existe", async () =>
 
   await assert.rejects(
     () => crearEmployee(crearDb({ personaDetalle: null })).ver(PERSONA_ID),
-    (error) => error instanceof ErrorNegocio && error.status === 404,
+    (error) => error instanceof BusinessError && error.status === 404,
   );
 });
 
@@ -522,25 +522,25 @@ test("listarDespidos devuelve el histórico", async () => {
   assert.deepEqual(await crearEmployee(db).listarDespidos(), filas);
 });
 
-test("el resultado del despido informa el estado del correo y su referencia", async () => {
+test("el resultado del despido informa el estado del email y su referencia", async () => {
   const db = crearDb();
-  const sinCorreo = await crearEmployee(db).despedir(
+  const sinEmail = await crearEmployee(db).despedir(
     PERSONA_ID,
     "RENUNCIA",
     "2026-11-18",
   );
-  assert.equal(sinCorreo.correo.estado, "ENCOLADO");
-  assert.equal(sinCorreo.correo.despidoId, DESPIDO_ID);
-  assert.equal(sinCorreo.correo.destinatario, "luis@ejemplo.test");
+  assert.equal(sinEmail.email.estado, "ENCOLADO");
+  assert.equal(sinEmail.email.despidoId, DESPIDO_ID);
+  assert.equal(sinEmail.email.destinatario, "luis@ejemplo.test");
 
   const sinEnvio = await crearEmployee(crearDb()).despedir(
     PERSONA_ID,
     "RENUNCIA",
     "2026-11-18",
     null,
-    { enviarCorreo: false },
+    { enviarEmail: false },
   );
-  assert.equal(sinEnvio.correo.estado, "NO_SOLICITADO");
+  assert.equal(sinEnvio.email.estado, "NO_SOLICITADO");
   assert.deepEqual(sinEnvio.avisoColectivo, {
     destinatarios: 0,
     encolados: 0,
@@ -552,7 +552,7 @@ test("el resultado del despido informa el estado del correo y su referencia", as
     "RENUNCIA",
     "2026-11-18",
   );
-  assert.equal(omitido.correo.estado, "OMITIDO_SIN_CORREO");
+  assert.equal(omitido.email.estado, "OMITIDO_SIN_CORREO");
 });
 
 test("emailDestino se guarda en la misma transacción del despido", async () => {
@@ -565,13 +565,13 @@ test("emailDestino se guarda en la misma transacción del despido", async () => 
     { emailDestino: "nuevo@ejemplo.test" },
   );
 
-  assert.deepEqual(db.ejecutadas.slice(0, 2), ["guardarCorreo", "insertDespido"]);
+  assert.deepEqual(db.ejecutadas.slice(0, 2), ["guardarEmail", "insertDespido"]);
   assert.equal(db.notificaciones[0].destinatario, "nuevo@ejemplo.test");
-  assert.equal(resultado.correo.estado, "ENCOLADO");
-  assert.equal(resultado.correo.destinatario, "nuevo@ejemplo.test");
+  assert.equal(resultado.email.estado, "ENCOLADO");
+  assert.equal(resultado.email.destinatario, "nuevo@ejemplo.test");
 });
 
-test("si falla el despido se revierte el correo guardado", async () => {
+test("si falla el despido se revierte el email guardado", async () => {
   const db = crearDb({ persona: { ...PERSONA, email: null } });
   const responderOriginal = db.query;
   const llamadas = [];

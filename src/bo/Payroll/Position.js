@@ -1,6 +1,6 @@
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
-import { textoService } from "../../services/TextoService.js";
+import { BusinessError } from "../../errors/BusinessError.js";
+import { textoService } from "../../services/TextService.js";
 
 const VALOR_HORA_MAXIMO = 999_999_999.99;
 
@@ -14,18 +14,18 @@ export class Cargo {
   async actualizarValorHora(cargoId, valorHora) {
     const id = Number(cargoId);
     if (!Number.isInteger(id) || id <= 0) {
-      throw new ErrorNegocio("El cargo debe ser un id entero positivo.", 400);
+      throw new BusinessError("El cargo debe ser un id entero positivo.", 400);
     }
 
     const monto = Number(valorHora);
     if (!Number.isFinite(monto) || monto < 0) {
-      throw new ErrorNegocio("El valor de la hora debe ser un número mayor o igual a cero.", 400);
+      throw new BusinessError("El valor de la hora debe ser un número mayor o igual a cero.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findCargoById, [id]);
     const cargo = rows[0];
     if (!cargo || !cargo.activo) {
-      throw new ErrorNegocio("El cargo no existe o está inactivo.", 404);
+      throw new BusinessError("El cargo no existe o está inactivo.", 404);
     }
 
     const { rows: actualizados } = await this.#db.query(queries.updateCargoValorHora, [
@@ -56,7 +56,7 @@ export class Cargo {
         nombreLimpio,
       ]);
       if (duplicado.rows.length > 0) {
-        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
 
       const { rows } = await this.#db.query(queries.insertCargo, [
@@ -68,7 +68,7 @@ export class Cargo {
       return this.#formatearCargo(rows[0]);
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
       throw error;
     }
@@ -87,7 +87,7 @@ export class Cargo {
         id,
       ]);
       if (duplicado.rows.length > 0) {
-        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
 
       const { rows } = await this.#db.query(queries.updateCargo, [
@@ -100,7 +100,7 @@ export class Cargo {
       return this.#formatearCargo(rows[0]);
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
       throw error;
     }
@@ -109,7 +109,7 @@ export class Cargo {
   async cambiarEstadoCargo(cargoId, activo) {
     const id = this.#validarId(cargoId);
     if (typeof activo !== "boolean") {
-      throw new ErrorNegocio("activo debe ser un booleano.", 400);
+      throw new BusinessError("activo debe ser un booleano.", 400);
     }
 
     const cargo = await this.#exigirCargo(id);
@@ -138,7 +138,7 @@ export class Cargo {
     const id = numerico ? Number(valor) : Number.NaN;
 
     if (!Number.isInteger(id) || id <= 0) {
-      throw new ErrorNegocio("cargoId debe ser un id entero positivo.", 400);
+      throw new BusinessError("cargoId debe ser un id entero positivo.", 400);
     }
 
     return id;
@@ -151,7 +151,7 @@ export class Cargo {
 
     const monto = Number(valor);
     if (!Number.isFinite(monto) || monto < 0 || monto > VALOR_HORA_MAXIMO) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `El valor hora base debe ser un número entre 0 y ${VALOR_HORA_MAXIMO}.`,
         400,
       );
@@ -164,7 +164,7 @@ export class Cargo {
     const { rows } = await this.#db.query(queries.findCargoAdminById, [id]);
     const cargo = rows[0];
     if (!cargo) {
-      throw new ErrorNegocio("El cargo no existe.", 404);
+      throw new BusinessError("El cargo no existe.", 404);
     }
     return cargo;
   };

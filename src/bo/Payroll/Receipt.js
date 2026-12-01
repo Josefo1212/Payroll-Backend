@@ -1,7 +1,7 @@
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { esGestorNomina, personaIdDeSesion } from "./_scope.js";
-import { reciboPdfService } from "../../services/ReciboPdfService.js";
+import { reciboPdfService } from "../../services/ReceiptPdfService.js";
 
 export class Receipt {
   #db;
@@ -15,12 +15,12 @@ export class Receipt {
 
   #exigirRecibo = async (reciboId) => {
     if (typeof reciboId !== "string" || reciboId.trim() === "") {
-      throw new ErrorNegocio("recibo_id es obligatorio.", 400);
+      throw new BusinessError("recibo_id es obligatorio.", 400);
     }
     const { rows } = await this.#db.query(queries.findReciboPorId, [reciboId]);
     const recibo = rows[0];
     if (!recibo) {
-      throw new ErrorNegocio("El recibo no existe.", 404);
+      throw new BusinessError("El recibo no existe.", 404);
     }
     return recibo;
   };
@@ -35,7 +35,7 @@ export class Receipt {
 
   async listarPorPeriodo(periodoId) {
     if (typeof periodoId !== "string" || periodoId.trim() === "") {
-      throw new ErrorNegocio("periodo_id es obligatorio.", 400);
+      throw new BusinessError("periodo_id es obligatorio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findRecibosPorPeriodo, [periodoId]);
@@ -53,7 +53,7 @@ export class Receipt {
     const recibo = await this.#exigirRecibo(reciboId);
 
     if (recibo.persona_id !== personaId) {
-      throw new ErrorNegocio("No autorizado para ver este recibo.", 403);
+      throw new BusinessError("No autorizado para ver este recibo.", 403);
     }
 
     const { rows: detalle } = await this.#db.query(queries.findDetallePorRecibo, [
@@ -71,7 +71,7 @@ export class Receipt {
     if (!esGestorNomina(this.#req)) {
       const personaId = await personaIdDeSesion(this.#db, this.#req);
       if (recibo.persona_id !== personaId) {
-        throw new ErrorNegocio("No autorizado para ver este recibo.", 403);
+        throw new BusinessError("No autorizado para ver este recibo.", 403);
       }
     }
 

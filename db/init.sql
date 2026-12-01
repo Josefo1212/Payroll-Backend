@@ -211,7 +211,7 @@ CREATE TABLE contrato (
   horas_semanales decimal(5,2),
   estado          estado_contrato NOT NULL DEFAULT 'VIGENTE',
   created_at      timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT chk_contrato_fechas CHECK (fecha_fin IS NULL OR fecha_fin >= fecha_inicio),
+  CONSTRAINT chk_contrato_dates CHECK (fecha_fin IS NULL OR fecha_fin >= fecha_inicio),
   -- Sin dos contratos VIGENTES solapados por persona
   CONSTRAINT ex_contrato_sin_solape EXCLUDE USING gist (
     persona_id WITH =,
@@ -309,7 +309,7 @@ CREATE TABLE periodo_nomina (
   fecha_proceso timestamptz,
   created_at    timestamptz NOT NULL DEFAULT now(),
   UNIQUE (frecuencia, fecha_inicio, fecha_fin),
-  CONSTRAINT chk_periodo_fechas CHECK (fecha_fin >= fecha_inicio)
+  CONSTRAINT chk_periodo_dates CHECK (fecha_fin >= fecha_inicio)
 );
 
 CREATE TABLE novedad (

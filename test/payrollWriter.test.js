@@ -4,7 +4,7 @@ import Decimal from "decimal.js";
 import { PayrollWriter } from "../src/bo/Payroll/PayrollWriter.js";
 import { Period } from "../src/bo/Payroll/Period.js";
 import { queries } from "../src/bo/Payroll/loader.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const USUARIO_ID = "11111111-1111-4111-8111-111111111111";
@@ -80,7 +80,7 @@ function crearDb({
       if (texto === queries.findRecurrentesVigentesPorPersona) {
         return { rows: recurrentes };
       }
-      if (texto === queries.findNovedadesAprobadasPorPersona) {
+      if (texto === queries.findNoveltyesAprobadasPorPersona) {
         return { rows: novedades };
       }
       if (texto === queries.findCuotasPendientesPorPersona) {
@@ -110,11 +110,11 @@ function crearDb({
           ],
         };
       }
-      if (texto === queries.insertDetalleRecibo || texto === queries.insertPreNominaDetalle) {
+      if (texto === queries.insertDetalleRecibo || texto === queries.insertPrePayrollDetalle) {
         secuencia += 1;
         return { rows: [{ id: `detalle-${secuencia}` }] };
       }
-      if (texto === queries.insertPreNominaRecibo) {
+      if (texto === queries.insertPrePayrollRecibo) {
         secuencia += 1;
         return {
           rows: [
@@ -135,11 +135,11 @@ function crearDb({
       ) {
         return { rows: periodo ? [periodo] : [] };
       }
-      if (texto === queries.findPreNominaByPeriodo) {
+      if (texto === queries.findPrePayrollByPeriodo) {
         return { rows: [] };
       }
       if (
-        texto === queries.marcarNovedadesAplicadas ||
+        texto === queries.marcarNoveltyesAplicadas ||
         texto === queries.marcarCuotaDescontada ||
         texto === queries.marcarPrestamosPagados
       ) {
@@ -257,7 +257,7 @@ test("recurrentes: porcentaje del sueldo y monto fijo con origen RECURRENTE", as
 });
 
 // ---------------------------------------------------------------------------
-// 4. Novedades: monto y cantidad
+// 4. Noveltyes: monto y cantidad
 // ---------------------------------------------------------------------------
 
 test("novedades: monto directo y hora extra por cantidad", async () => {
@@ -417,7 +417,7 @@ test("contrato sin salario vigente: 409 con el nombre", async () => {
   await assert.rejects(
     writer.construirLineas(contratoPorHora({ monto_salario: null }), PERIODO, conceptos),
     (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 409);
       assert.match(error.message, /Ana Pérez/);
       return true;
@@ -509,7 +509,7 @@ test("recibo final y borrador escriben las mismas líneas y montos", async () =>
   });
 
   const finales = llamadasDe(db, queries.insertDetalleRecibo).map((l) => l.params);
-  const borrador = llamadasDe(db, queries.insertPreNominaDetalle).map((l) => l.params);
+  const borrador = llamadasDe(db, queries.insertPrePayrollDetalle).map((l) => l.params);
   // El borrador agrega `origen` (índice 2) y `editada` (último); el resto de
   // las columnas debe ser idéntico.
   const comparableFinal = (params) => params.slice(1, 10);
@@ -557,7 +557,7 @@ test("Period.procesar escribe recibo y detalles con los montos del writer", asyn
   );
 
   // El flujo de marcas no cambia: novedades por persona y cuota por línea.
-  assert.equal(llamadasDe(db, queries.marcarNovedadesAplicadas).length, 1);
+  assert.equal(llamadasDe(db, queries.marcarNoveltyesAplicadas).length, 1);
   assert.equal(llamadasDe(db, queries.marcarCuotaDescontada).length, 1);
   assert.equal(llamadasDe(db, queries.marcarPrestamosPagados).length, 1);
   assert.deepEqual(llamadasDe(db, queries.updatePeriodoEstado)[0].params.slice(1, 3), [

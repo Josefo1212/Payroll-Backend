@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { db } from "../database/Database.js";
 import { queries } from "../bo/Security/loader.js";
-import { ErrorNegocio } from "../errors/ErrorNegocio.js";
+import { BusinessError } from "../errors/BusinessError.js";
 import {
   llaveMetodo,
   llaveOpcion,
@@ -280,7 +280,7 @@ class Security {
       !req?.session?.userID;
 
     // El alta es pública: el visitante necesita saber si username, cédula o
-    // correo están libres antes de llenar el formulario.
+    // email están libres antes de llenar el formulario.
     const esVerificarDisponibilidadAnonima =
       subsystem === "Security" &&
       clase === "User" &&
@@ -379,7 +379,7 @@ class Security {
       const resultado = await objeto[method](...params);
       return { status: 200, body: resultado };
     } catch (error) {
-      if (error instanceof ErrorNegocio) {
+      if (error instanceof BusinessError) {
         return {
           status: error.status,
           body: {

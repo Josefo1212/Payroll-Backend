@@ -4,7 +4,7 @@ import { security } from "../src/security/Security.js";
 import { Admin } from "../src/bo/Security/Admin.js";
 import { queries } from "../src/bo/Security/loader.js";
 import { llaveMetodo } from "../src/services/PermissionKeyService.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const dbOriginal = security.db;
@@ -275,7 +275,7 @@ test("quitar un crítico a Superusuario responde 409 sin tocar base ni mapa", as
   await assert.rejects(
     () => admin.quitarPermisoMetodo(1, 1),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 409 &&
       /crítico/.test(error.message),
   );
@@ -309,17 +309,17 @@ test("ids inválidos responden 400 antes de consultar la base", async () => {
   for (const valor of invalidos) {
     await assert.rejects(
       () => admin.listarPermisosMetodo(valor),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `listarPermisosMetodo(${String(valor)})`,
     );
     await assert.rejects(
       () => admin.asignarPermisoMetodo(valor, 3),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `asignarPermisoMetodo(${String(valor)}, 3)`,
     );
     await assert.rejects(
       () => admin.quitarPermisoMetodo(2, valor),
-      (error) => error instanceof ErrorNegocio && error.status === 400,
+      (error) => error instanceof BusinessError && error.status === 400,
       `quitarPermisoMetodo(2, ${String(valor)})`,
     );
   }
@@ -341,7 +341,7 @@ test("perfil inactivo o inexistente y método inactivo o inexistente responden 4
   for (const caso of casos) {
     await assert.rejects(
       caso,
-      (error) => error instanceof ErrorNegocio && error.status === 404,
+      (error) => error instanceof BusinessError && error.status === 404,
     );
   }
 

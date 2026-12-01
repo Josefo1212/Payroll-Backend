@@ -1,7 +1,7 @@
-class ErrorNegocio extends Error {
+class BusinessError extends Error {
   constructor(mensaje, status = 400, detalles = null) {
     super(mensaje);
-    this.name = "ErrorNegocio";
+    this.name = "BusinessError";
     this.status = status;
     // Detalles estructurados para el front (p. ej. qué campos del registro
     // están ocupados). Se omiten cuando no hay, para no cambiar la forma de
@@ -10,4 +10,4 @@ class ErrorNegocio extends Error {
   }
 }
 
-export { ErrorNegocio };
+export { BusinessError };

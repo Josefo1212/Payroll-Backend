@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PreNomina } from "../src/bo/Payroll/PreNomina.js";
+import { PrePayroll } from "../src/bo/Payroll/PrePayroll.js";
 import { Period } from "../src/bo/Payroll/Period.js";
 import { queries } from "../src/bo/Payroll/loader.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const USUARIO_ID = "11111111-1111-4111-8111-111111111111";
@@ -212,7 +212,7 @@ function crearDb({
   novedadesFuera = 0,
   cuotasFuera = 0,
   prestamosPagados = 0,
-  errorInsertPreNomina = null,
+  errorInsertPrePayroll = null,
   errorDetalleRecibo = null,
 } = {}) {
   const llamadas = [];
@@ -235,10 +235,10 @@ function crearDb({
       if (texto === queries.findRecibosPorPeriodo) {
         return { rows: [] };
       }
-      if (texto === queries.findPreNominaByPeriodo) {
+      if (texto === queries.findPrePayrollByPeriodo) {
         return { rows: estado.borrador ? [{ id: estado.borrador.id, version: estado.borrador.version }] : [] };
       }
-      if (texto === queries.findPreNominaById || texto === queries.findPreNominaByIdForUpdate) {
+      if (texto === queries.findPrePayrollById || texto === queries.findPrePayrollByIdForUpdate) {
         return { rows: estado.borrador ? [estado.borrador] : [] };
       }
       if (texto === queries.findConceptoByCodigo) {
@@ -258,7 +258,7 @@ function crearDb({
       if (texto === queries.findRecurrentesVigentesPorPersona) {
         return { rows: recurrentes };
       }
-      if (texto === queries.findNovedadesAprobadasPorPersona) {
+      if (texto === queries.findNoveltyesAprobadasPorPersona) {
         return { rows: novedades };
       }
       if (texto === queries.findCuotasPendientesPorPersona) {
@@ -271,9 +271,9 @@ function crearDb({
         const ids = params[0] ?? [];
         return { rows: parametros.filter((fila) => ids.includes(fila.id)) };
       }
-      if (texto === queries.insertPreNomina) {
-        if (errorInsertPreNomina) {
-          throw errorInsertPreNomina;
+      if (texto === queries.insertPrePayroll) {
+        if (errorInsertPrePayroll) {
+          throw errorInsertPrePayroll;
         }
         secuencia += 1;
         estado.borrador = cabeceraBorrador({
@@ -291,7 +291,7 @@ function crearDb({
           ],
         };
       }
-      if (texto === queries.insertPreNominaRecibo) {
+      if (texto === queries.insertPrePayrollRecibo) {
         secuencia += 1;
         const fila = {
           id: `pre-recibo-${secuencia}`,
@@ -308,7 +308,7 @@ function crearDb({
         estado.recibos.push(fila);
         return { rows: [fila] };
       }
-      if (texto === queries.insertPreNominaDetalle) {
+      if (texto === queries.insertPrePayrollDetalle) {
         secuencia += 1;
         const fila = filaDetalle({
           id: `detalle-${secuencia}`,
@@ -329,13 +329,13 @@ function crearDb({
         estado.detalles.push(fila);
         return { rows: [{ id: fila.id }] };
       }
-      if (texto === queries.findPreNominasRecibos) {
+      if (texto === queries.findPrePayrollsRecibos) {
         return { rows: estado.recibos };
       }
-      if (texto === queries.findPreNominaDetalle) {
+      if (texto === queries.findPrePayrollDetalle) {
         return { rows: estado.detalles };
       }
-      if (texto === queries.deletePreNominaDetalleEditables) {
+      if (texto === queries.deletePrePayrollDetalleEditables) {
         const [reciboId, conservados] = params;
         const antes = estado.detalles.length;
         estado.detalles = estado.detalles.filter(
@@ -348,7 +348,7 @@ function crearDb({
         );
         return { rows: estado.detalles.slice(0, antes - estado.detalles.length) };
       }
-      if (texto === queries.updatePreNominaDetalleMonto) {
+      if (texto === queries.updatePrePayrollDetalleMonto) {
         const fila = estado.detalles.find((detalle) => detalle.id === params[0]);
         if (fila) {
           fila.monto = params[1];
@@ -357,7 +357,7 @@ function crearDb({
         }
         return { rows: fila ? [{ id: fila.id }] : [] };
       }
-      if (texto === queries.updatePreNominaDetalleLey) {
+      if (texto === queries.updatePrePayrollDetalleLey) {
         const fila = estado.detalles.find((detalle) => detalle.id === params[0]);
         if (fila) {
           fila.base_calculo = params[1];
@@ -365,11 +365,11 @@ function crearDb({
         }
         return { rows: fila ? [{ id: fila.id }] : [] };
       }
-      if (texto === queries.deletePreNominaDetalle) {
+      if (texto === queries.deletePrePayrollDetalle) {
         estado.detalles = estado.detalles.filter((detalle) => detalle.id !== params[0]);
         return { rows: [{ id: params[0] }] };
       }
-      if (texto === queries.updatePreNominaReciboTotales) {
+      if (texto === queries.updatePrePayrollReciboTotales) {
         const recibo = estado.recibos.find((fila) => fila.id === params[0]);
         if (recibo) {
           recibo.total_asignaciones = params[1];
@@ -378,7 +378,7 @@ function crearDb({
         }
         return { rows: recibo ? [{ id: recibo.id }] : [] };
       }
-      if (texto === queries.touchPreNomina) {
+      if (texto === queries.touchPrePayroll) {
         estado.borrador = {
           ...estado.borrador,
           version: estado.borrador.version + 1,
@@ -387,7 +387,7 @@ function crearDb({
         };
         return { rows: [{ version: estado.borrador.version }] };
       }
-      if (texto === queries.deletePreNomina) {
+      if (texto === queries.deletePrePayroll) {
         const borrador = estado.borrador;
         estado.borrador = null;
         estado.recibos = [];
@@ -398,7 +398,7 @@ function crearDb({
             : [],
         };
       }
-      if (texto === queries.findNovedadesAprobadasFueraDelBorrador) {
+      if (texto === queries.findNoveltyesAprobadasFueraDelBorrador) {
         return { rows: [{ total: novedadesFuera }] };
       }
       if (texto === queries.findCuotasPendientesFueraDelBorrador) {
@@ -428,7 +428,7 @@ function crearDb({
         secuencia += 1;
         return { rows: [{ id: `detalle-final-${secuencia}` }] };
       }
-      if (texto === queries.marcarNovedadAplicadaPorId) {
+      if (texto === queries.marcarNoveltyAplicadaPorId) {
         return { rows: [{ id: params[0] }] };
       }
       if (texto === queries.marcarCuotaDescontada) {
@@ -468,7 +468,7 @@ const llamadasDe = (db, consulta) =>
 
 const rechazaCon = async (promesa, status, fragmento) => {
   await assert.rejects(promesa, (error) => {
-    assert.ok(error instanceof ErrorNegocio, `esperaba ErrorNegocio, llegó ${error?.name}`);
+    assert.ok(error instanceof BusinessError, `esperaba BusinessError, llegó ${error?.name}`);
     assert.equal(error.status, status);
     if (fragmento) {
       assert.match(error.message, fragmento);
@@ -483,7 +483,7 @@ const rechazaCon = async (promesa, status, fragmento) => {
 
 test("generar sin sesión responde 401 sin tocar la base", async () => {
   const db = crearDb();
-  const preNomina = new PreNomina(db, crearReq());
+  const preNomina = new PrePayroll(db, crearReq());
 
   await rechazaCon(preNomina.generar(PERIODO_ID), 401, /iniciar sesión/);
   assert.equal(db.llamadas.length, 0);
@@ -491,7 +491,7 @@ test("generar sin sesión responde 401 sin tocar la base", async () => {
 
 test("generar con UUID inválido responde 400", async () => {
   const db = crearDb();
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   await rechazaCon(preNomina.generar("no-es-uuid"), 400, /UUID/);
   assert.equal(db.llamadas.length, 0);
@@ -499,30 +499,30 @@ test("generar con UUID inválido responde 400", async () => {
 
 test("generar sobre un período inexistente responde 404", async () => {
   const db = crearDb({ periodo: null });
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   await rechazaCon(preNomina.generar(PERIODO_ID), 404, /período no existe/);
 });
 
 test("generar sobre un período PROCESADO responde 409", async () => {
   const db = crearDb({ periodo: { ...PERIODO, estado: "PROCESADO" } });
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   await rechazaCon(preNomina.generar(PERIODO_ID), 409, /BORRADOR/);
 });
 
 test("generar con borrador existente responde 409", async () => {
   const db = crearDb({ borrador: cabeceraBorrador() });
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   await rechazaCon(preNomina.generar(PERIODO_ID), 409, /ya tiene una pre-nómina/);
-  assert.equal(llamadasDe(db, queries.insertPreNomina).length, 0);
+  assert.equal(llamadasDe(db, queries.insertPrePayroll).length, 0);
 });
 
 test("generar traduce la carrera del UNIQUE a 409", async () => {
   const error = Object.assign(new Error("duplicate key"), { code: "23505" });
-  const db = crearDb({ errorInsertPreNomina: error });
-  const preNomina = new PreNomina(db, reqConSesion());
+  const db = crearDb({ errorInsertPrePayroll: error });
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   await rechazaCon(preNomina.generar(PERIODO_ID), 409, /ya tiene una pre-nómina/);
 });
@@ -543,7 +543,7 @@ test("generar crea el borrador con recibos, editable y totales como texto", asyn
       },
     ],
   });
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   const respuesta = await preNomina.generar(PERIODO_ID);
 
@@ -575,12 +575,12 @@ test("generar crea el borrador con recibos, editable y totales como texto", asyn
 
 test("generar no aplica novedades, cuotas, préstamos ni el período", async () => {
   const db = crearDb({ contratos: [CONTRATO], horas: { horas_normales: "80" } });
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   await preNomina.generar(PERIODO_ID);
 
   const prohibidas = [
-    queries.marcarNovedadesAplicadas,
+    queries.marcarNoveltyesAplicadas,
     queries.marcarCuotaDescontada,
     queries.marcarPrestamosPagados,
     queries.updatePeriodoEstado,
@@ -596,7 +596,7 @@ test("generar no aplica novedades, cuotas, préstamos ni el período", async () 
 
 test("ver sin sesión responde 401", async () => {
   const db = crearDb();
-  const preNomina = new PreNomina(db, crearReq());
+  const preNomina = new PrePayroll(db, crearReq());
 
   await rechazaCon(preNomina.ver(PRE_NOMINA_ID), 401);
   assert.equal(db.llamadas.length, 0);
@@ -604,7 +604,7 @@ test("ver sin sesión responde 401", async () => {
 
 test("ver un borrador inexistente responde 404", async () => {
   const db = crearDb();
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   await rechazaCon(preNomina.ver(PRE_NOMINA_ID), 404, /no existe/);
 });
@@ -675,7 +675,7 @@ test("ver devuelve recibos, líneas y totalAportePatronal fuera del neto", async
       }),
     ],
   });
-  const preNomina = new PreNomina(db, reqConSesion());
+  const preNomina = new PrePayroll(db, reqConSesion());
 
   const respuesta = await preNomina.ver(PRE_NOMINA_ID);
 
@@ -836,7 +836,7 @@ const borradorBase = (extra = {}) => ({
 });
 
 const guardarSueldo = (db, monto, extra = {}) =>
-  new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+  new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
     recibos: [
       {
         reciboId: RECIBO_ID,
@@ -897,7 +897,7 @@ test("guardar agrega una línea MANUAL que suma al neto", async () => {
 test("guardar omite una editable y la borra", async () => {
   const db = crearDb(borradorBase());
 
-  await new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+  await new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
     recibos: [
       {
         reciboId: RECIBO_ID,
@@ -906,7 +906,7 @@ test("guardar omite una editable y la borra", async () => {
     ],
   });
 
-  const borrado = llamadasDe(db, queries.deletePreNominaDetalleEditables);
+  const borrado = llamadasDe(db, queries.deletePrePayrollDetalleEditables);
   assert.equal(borrado.length, 1);
   assert.deepEqual(borrado[0].params, [RECIBO_ID, [L.sueldo]]);
 
@@ -925,14 +925,14 @@ test("guardar un recibo omitido lo deja intacto", async () => {
   assert.equal(otro.totalAsignaciones, "600.00");
   assert.equal(otro.totalDeducciones, "24.00");
   assert.equal(otro.lineas.length, 2);
-  assert.equal(llamadasDe(db, queries.deletePreNominaDetalleEditables).length, 1);
+  assert.equal(llamadasDe(db, queries.deletePrePayrollDetalleEditables).length, 1);
 });
 
 test("guardar con recibos vacío responde 400 sin tocar la base", async () => {
   const db = crearDb(borradorBase());
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, { recibos: [] }),
+    new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, { recibos: [] }),
     400,
     /No se enviaron recibos/,
   );
@@ -943,13 +943,13 @@ test("guardar una línea bloqueada responde 400", async () => {
   for (const id of [L.recurrente, L.novedad, L.prestamo, L.leySso]) {
     const db = crearDb(borradorBase());
     await rechazaCon(
-      new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+      new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
         recibos: [{ reciboId: RECIBO_ID, lineas: [{ id, monto: "10.00" }] }],
       }),
       400,
       /no es editable/,
     );
-    assert.equal(llamadasDe(db, queries.updatePreNominaDetalleMonto).length, 0);
+    assert.equal(llamadasDe(db, queries.updatePrePayrollDetalleMonto).length, 0);
   }
 });
 
@@ -957,7 +957,7 @@ test("guardar no permite cambiar el concepto de una línea existente", async () 
   const db = crearDb(borradorBase());
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+    new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
       recibos: [
         {
           reciboId: RECIBO_ID,
@@ -982,7 +982,7 @@ test("guardar rechaza conceptos inválidos para una línea nueva", async () => {
   for (const [conceptoId, mensaje] of casos) {
     const db = crearDb(borradorBase());
     await rechazaCon(
-      new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+      new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
         recibos: [
           {
             reciboId: RECIBO_ID,
@@ -1003,7 +1003,7 @@ test("guardar rechaza un concepto repetido en el recibo", async () => {
   const db = crearDb(borradorBase());
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+    new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
       recibos: [
         {
           reciboId: RECIBO_ID,
@@ -1029,14 +1029,14 @@ test("guardar valida monto y cantidadUnidades", async () => {
   for (const [monto, mensaje] of montos) {
     const db = crearDb(borradorBase());
     await rechazaCon(guardarSueldo(db, monto), 400, mensaje);
-    assert.equal(llamadasDe(db, queries.updatePreNominaDetalleMonto).length, 0);
+    assert.equal(llamadasDe(db, queries.updatePrePayrollDetalleMonto).length, 0);
   }
 
   const cantidades = ["-2", "1.234", "abc"];
   for (const cantidadUnidades of cantidades) {
     const db = crearDb(borradorBase());
     await rechazaCon(
-      new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+      new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
         recibos: [
           {
             reciboId: RECIBO_ID,
@@ -1053,7 +1053,7 @@ test("guardar valida monto y cantidadUnidades", async () => {
 test("guardar rechaza reciboId y lineaId ajenos", async () => {
   const db = crearDb(borradorBase());
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+    new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
       recibos: [
         {
           reciboId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -1067,7 +1067,7 @@ test("guardar rechaza reciboId y lineaId ajenos", async () => {
 
   const db2 = crearDb(borradorBase());
   await rechazaCon(
-    new PreNomina(db2, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+    new PrePayroll(db2, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
       recibos: [
         { reciboId: RECIBO_ID, lineas: [{ id: L.sueldo2, monto: "600.00" }] },
       ],
@@ -1081,15 +1081,15 @@ test("guardar con version vieja responde 409 sin escribir", async () => {
   const db = crearDb(borradorBase());
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 2, {
+    new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 2, {
       recibos: [{ reciboId: RECIBO_ID, lineas: [{ id: L.sueldo, monto: "1.00" }] }],
     }),
     409,
     /cambió desde que la abriste/,
   );
-  assert.equal(llamadasDe(db, queries.deletePreNominaDetalleEditables).length, 0);
-  assert.equal(llamadasDe(db, queries.updatePreNominaDetalleMonto).length, 0);
-  assert.equal(llamadasDe(db, queries.touchPreNomina).length, 0);
+  assert.equal(llamadasDe(db, queries.deletePrePayrollDetalleEditables).length, 0);
+  assert.equal(llamadasDe(db, queries.updatePrePayrollDetalleMonto).length, 0);
+  assert.equal(llamadasDe(db, queries.touchPrePayroll).length, 0);
 });
 
 test("guardar con el período ya no BORRADOR responde 409", async () => {
@@ -1098,7 +1098,7 @@ test("guardar con el período ya no BORRADOR responde 409", async () => {
   );
 
   await rechazaCon(guardarSueldo(db, "1000.00"), 409, /período en BORRADOR/);
-  assert.equal(llamadasDe(db, queries.updatePreNominaDetalleMonto).length, 0);
+  assert.equal(llamadasDe(db, queries.updatePrePayrollDetalleMonto).length, 0);
 });
 
 test("guardar recalcula la ley con la tasa congelada y la base nueva", async () => {
@@ -1106,7 +1106,7 @@ test("guardar recalcula la ley con la tasa congelada y la base nueva", async () 
 
   await guardarSueldo(db, "1000.00");
 
-  const leyes = llamadasDe(db, queries.updatePreNominaDetalleLey).map((l) => l.params);
+  const leyes = llamadasDe(db, queries.updatePrePayrollDetalleLey).map((l) => l.params);
   assert.deepEqual(leyes, [
     [L.leySso, "1150.00", "46.00"],
     [L.leyPatronal, "1150.00", "103.50"],
@@ -1118,17 +1118,17 @@ test("guardar una ley que baja a cero la borra en vez de escribir 0", async () =
 
   // Se omite la extra: la base de ley queda en 0.01 y 0.01 × 0.04 / × 0.09
   // redondean a 0.00. El CHECK exige monto > 0, así que la línea se borra.
-  await new PreNomina(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
+  await new PrePayroll(db, reqConSesion()).guardar(PRE_NOMINA_ID, 3, {
     recibos: [
       { reciboId: RECIBO_ID, lineas: [{ id: L.sueldo, monto: "0.01" }] },
     ],
   });
 
-  const borradas = llamadasDe(db, queries.deletePreNominaDetalle).map(
+  const borradas = llamadasDe(db, queries.deletePrePayrollDetalle).map(
     (l) => l.params[0],
   );
   assert.deepEqual(borradas.sort(), [L.leySso, L.leyPatronal].sort());
-  assert.equal(llamadasDe(db, queries.updatePreNominaDetalleLey).length, 0);
+  assert.equal(llamadasDe(db, queries.updatePrePayrollDetalleLey).length, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -1138,16 +1138,16 @@ test("guardar una ley que baja a cero la borra en vez de escribir 0", async () =
 test("eliminar borra el borrador sin tocar período, novedades ni cuotas", async () => {
   const db = crearDb(borradorBase());
 
-  const respuesta = await new PreNomina(db, reqConSesion()).eliminar(PRE_NOMINA_ID);
+  const respuesta = await new PrePayroll(db, reqConSesion()).eliminar(PRE_NOMINA_ID);
 
   assert.deepEqual(respuesta, {
     eliminada: true,
     preNominaId: PRE_NOMINA_ID,
     periodoId: PERIODO_ID,
   });
-  assert.equal(llamadasDe(db, queries.deletePreNomina).length, 1);
+  assert.equal(llamadasDe(db, queries.deletePrePayroll).length, 1);
   assert.equal(llamadasDe(db, queries.updatePeriodoEstado).length, 0);
-  assert.equal(llamadasDe(db, queries.marcarNovedadAplicadaPorId).length, 0);
+  assert.equal(llamadasDe(db, queries.marcarNoveltyAplicadaPorId).length, 0);
   assert.equal(llamadasDe(db, queries.marcarCuotaDescontada).length, 0);
 });
 
@@ -1155,7 +1155,7 @@ test("eliminar un borrador inexistente responde 404", async () => {
   const db = crearDb();
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).eliminar(PRE_NOMINA_ID),
+    new PrePayroll(db, reqConSesion()).eliminar(PRE_NOMINA_ID),
     404,
     /no existe/,
   );
@@ -1167,11 +1167,11 @@ test("eliminar con el período ya no BORRADOR responde 409", async () => {
   );
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).eliminar(PRE_NOMINA_ID),
+    new PrePayroll(db, reqConSesion()).eliminar(PRE_NOMINA_ID),
     409,
     /período en BORRADOR/,
   );
-  assert.equal(llamadasDe(db, queries.deletePreNomina).length, 0);
+  assert.equal(llamadasDe(db, queries.deletePrePayroll).length, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -1181,7 +1181,7 @@ test("eliminar con el período ya no BORRADOR responde 409", async () => {
 test("confirmar escribe el recibo final con las líneas del borrador", async () => {
   const db = crearDb(borradorBase());
 
-  const respuesta = await new PreNomina(db, reqConSesion()).confirmar(
+  const respuesta = await new PrePayroll(db, reqConSesion()).confirmar(
     PRE_NOMINA_ID,
     3,
   );
@@ -1190,7 +1190,7 @@ test("confirmar escribe el recibo final con las líneas del borrador", async () 
   assert.equal(respuesta.periodo.estado, "PROCESADO");
   assert.equal(respuesta.recibos.length, 2);
   assert.equal(respuesta.preNominaEliminada, true);
-  assert.equal(llamadasDe(db, queries.deletePreNomina).length, 1);
+  assert.equal(llamadasDe(db, queries.deletePrePayroll).length, 1);
 
   const recibosFinales = llamadasDe(db, queries.insertRecibo).map((l) => l.params);
   assert.equal(recibosFinales.length, 2);
@@ -1224,13 +1224,13 @@ test("confirmar escribe el recibo final con las líneas del borrador", async () 
 test("confirmar marca solo las novedades y cuotas del borrador", async () => {
   const db = crearDb(borradorBase({ prestamosPagados: 1 }));
 
-  const respuesta = await new PreNomina(db, reqConSesion()).confirmar(
+  const respuesta = await new PrePayroll(db, reqConSesion()).confirmar(
     PRE_NOMINA_ID,
     3,
   );
 
   assert.deepEqual(
-    llamadasDe(db, queries.marcarNovedadAplicadaPorId).map((l) => l.params[0]),
+    llamadasDe(db, queries.marcarNoveltyAplicadaPorId).map((l) => l.params[0]),
     ["novedad-1"],
   );
   assert.deepEqual(
@@ -1247,7 +1247,7 @@ test("confirmar con novedades aprobadas fuera del borrador responde 409", async 
   const db = crearDb(borradorBase({ novedadesFuera: 2 }));
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
+    new PrePayroll(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
     409,
     /Hay 2 novedades aprobadas/,
   );
@@ -1258,7 +1258,7 @@ test("confirmar con cuotas vencidas fuera del borrador responde 409", async () =
   const db = crearDb(borradorBase({ cuotasFuera: 1 }));
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
+    new PrePayroll(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
     409,
     /Hay 1 cuota pendiente/,
   );
@@ -1269,12 +1269,12 @@ test("confirmar con version vieja responde 409 antes de escribir", async () => {
   const db = crearDb(borradorBase());
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 2),
+    new PrePayroll(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 2),
     409,
     /cambió desde que la abriste/,
   );
   assert.equal(llamadasDe(db, queries.insertRecibo).length, 0);
-  assert.equal(llamadasDe(db, queries.deletePreNomina).length, 0);
+  assert.equal(llamadasDe(db, queries.deletePrePayroll).length, 0);
 });
 
 test("confirmar con el período ya PROCESADO responde 409", async () => {
@@ -1283,7 +1283,7 @@ test("confirmar con el período ya PROCESADO responde 409", async () => {
   );
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
+    new PrePayroll(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
     409,
     /período en BORRADOR/,
   );
@@ -1292,7 +1292,7 @@ test("confirmar con el período ya PROCESADO responde 409", async () => {
 test("confirmar un borrador sin recibos procesa el período igual", async () => {
   const db = crearDb(borradorBase({ recibos: [], detalles: [] }));
 
-  const respuesta = await new PreNomina(db, reqConSesion()).confirmar(
+  const respuesta = await new PrePayroll(db, reqConSesion()).confirmar(
     PRE_NOMINA_ID,
     3,
   );
@@ -1303,7 +1303,7 @@ test("confirmar un borrador sin recibos procesa el período igual", async () => 
     llamadasDe(db, queries.updatePeriodoEstado)[0].params[1],
     "PROCESADO",
   );
-  assert.equal(llamadasDe(db, queries.deletePreNomina).length, 1);
+  assert.equal(llamadasDe(db, queries.deletePrePayroll).length, 1);
 });
 
 test("confirmar traduce el 23505 de una cuota repetida a 409", async () => {
@@ -1311,12 +1311,12 @@ test("confirmar traduce el 23505 de una cuota repetida a 409", async () => {
   const db = crearDb(borradorBase({ errorDetalleRecibo: error }));
 
   await rechazaCon(
-    new PreNomina(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
+    new PrePayroll(db, reqConSesion()).confirmar(PRE_NOMINA_ID, 3),
     409,
     /ya fue descontada/,
   );
   assert.equal(llamadasDe(db, queries.updatePeriodoEstado).length, 0);
-  assert.equal(llamadasDe(db, queries.deletePreNomina).length, 0);
+  assert.equal(llamadasDe(db, queries.deletePrePayroll).length, 0);
 });
 
 // ---------------------------------------------------------------------------

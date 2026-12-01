@@ -1,20 +1,20 @@
 import { db } from "../database/Database.js";
 import { queries as payrollQueries } from "../bo/Payroll/loader.js";
 import { datosSegurosDeError } from "../errors/logError.js";
-import { INTERVALO_BUCLE_MS, retardo } from "./CorreoEnvioService.js";
-import { correoService, sanearError } from "./CorreoService.js";
-import { cuerpoHtml } from "./NotificacionService.js";
-import { reciboPdfService } from "./ReciboPdfService.js";
+import { INTERVALO_BUCLE_MS, retardo } from "./EmailDeliveryService.js";
+import { emailService, sanearError } from "./EmailService.js";
+import { cuerpoHtml } from "./NotificationService.js";
+import { reciboPdfService } from "./ReceiptPdfService.js";
 
 // SKIP LOCKED permite que dos instancias (o el worker y `procesarAhora`)
-// reclamen lotes distintos sin enviar el mismo correo dos veces.
+// reclamen lotes distintos sin enviar el mismo email dos veces.
 export const SQL_RECLAMAR = `
-  UPDATE notificacion_correo n
+  UPDATE notificacion_email n
      SET estado = 'ENVIANDO',
          intentos = intentos + 1
    WHERE n.id IN (
      SELECT c.id
-       FROM notificacion_correo c
+       FROM notificacion_email c
       WHERE c.estado = 'PENDIENTE'
         AND (c.proximo_intento IS NULL OR c.proximo_intento <= now())
         AND ($2::uuid IS NULL OR c.periodo_id = $2)
@@ -27,7 +27,7 @@ export const SQL_RECLAMAR = `
 `;
 
 export const SQL_RECUPERAR = `
-  UPDATE notificacion_correo
+  UPDATE notificacion_email
      SET estado = 'PENDIENTE',
          proximo_intento = NULL,
          ultimo_error = NULL
@@ -39,7 +39,7 @@ export const SQL_RECUPERAR = `
 // `estado` es un enum: sin el cast PostgreSQL deduce `text` para $2 y falla
 // con 42P08 al compararlo con el valor del CASE.
 export const SQL_MARCAR = `
-  UPDATE notificacion_correo
+  UPDATE notificacion_email
      SET estado = $2::estado_notificacion,
          proveedor = $3,
          ultimo_error = $4,
@@ -50,7 +50,7 @@ export const SQL_MARCAR = `
 
 export const SQL_CONTAR = `
   SELECT estado, count(*)::int AS total
-    FROM notificacion_correo
+    FROM notificacion_email
    WHERE ($1::uuid IS NULL OR periodo_id = $1)
    GROUP BY estado
 `;
@@ -71,14 +71,14 @@ const contar = (filas) =>
     { PENDIENTE: 0, ENVIANDO: 0, ENVIADO: 0, FALLIDO: 0 },
   );
 
-class CorreoWorker {
+class EmailWorker {
   #db;
   #servicio;
   #temporizador = null;
   #activo = false;
   #procesando = false;
 
-  constructor({ baseDatos = db, servicio = correoService } = {}) {
+  constructor({ baseDatos = db, servicio = emailService } = {}) {
     this.#db = baseDatos;
     this.#servicio = servicio;
   }
@@ -110,7 +110,7 @@ class CorreoWorker {
     try {
       await this.procesarAhora();
     } catch (error) {
-      console.error("Falló una pasada del worker de correos:", datosSegurosDeError(error));
+      console.error("Falló una pasada del worker de emails:", datosSegurosDeError(error));
     }
   };
 
@@ -119,13 +119,13 @@ class CorreoWorker {
     return contar(rows).PENDIENTE;
   };
 
-  #prepararAdjuntos = async (correo) => {
-    if (correo.adjunto) {
+  #prepararAdjuntos = async (email) => {
+    if (email.adjunto) {
       return {
         adjuntos: [
           {
-            filename: correo.adjunto_nombre || "adjunto.pdf",
-            content: correo.adjunto,
+            filename: email.adjunto_nombre || "adjunto.pdf",
+            content: email.adjunto,
           },
         ],
         nota: "",
@@ -133,9 +133,9 @@ class CorreoWorker {
     }
 
     if (
-      correo.tipo !== "RECIBO_PAGO" ||
+      email.tipo !== "RECIBO_PAGO" ||
       !this.#servicio.config.adjuntarPdf ||
-      !correo.referencia_id
+      !email.referencia_id
     ) {
       return { adjuntos: [], nota: "" };
     }
@@ -144,7 +144,7 @@ class CorreoWorker {
     // documento y dejaría adjuntos viejos si se corrige el recibo.
     try {
       const { rows: recibos } = await this.#db.query(payrollQueries.findReciboPorId, [
-        correo.referencia_id,
+        email.referencia_id,
       ]);
       const recibo = recibos[0];
       if (!recibo) {
@@ -190,7 +190,7 @@ class CorreoWorker {
     this.#procesando = true;
     try {
       if (!this.#servicio.config.configurado) {
-        console.warn(`Worker de correos inactivo: ${this.#servicio.config.motivo}`);
+        console.warn(`Worker de emails inactivo: ${this.#servicio.config.motivo}`);
         resultado.pendientes = await this.#contarPendientes(periodoId);
         return resultado;
       }
@@ -202,26 +202,26 @@ class CorreoWorker {
         idsValidos,
       ]);
 
-      for (const correo of lote) {
-        const { adjuntos, nota } = await this.#prepararAdjuntos(correo);
+      for (const email of lote) {
+        const { adjuntos, nota } = await this.#prepararAdjuntos(email);
         let estado = "PENDIENTE";
         // Si el PDF falla, se envía sin adjunto y se deja constancia aunque
-        // el correo se entregue: el usuario debe saber que no hay recibo.
+        // el email se entregue: el usuario debe saber que no hay recibo.
         let ultimoError = nota ? nota.trim() : null;
         let proximoIntento = null;
 
         try {
           await this.#servicio.enviar({
-            destinatario: correo.destinatario,
-            asunto: correo.asunto,
-            texto: correo.cuerpo,
-            html: cuerpoHtml(correo.cuerpo, correo.asunto),
+            destinatario: email.destinatario,
+            asunto: email.asunto,
+            texto: email.cuerpo,
+            html: cuerpoHtml(email.cuerpo, email.asunto),
             adjuntos,
           });
           estado = "ENVIADO";
           resultado.enviados += 1;
         } catch (error) {
-          const intentos = Number(correo.intentos);
+          const intentos = Number(email.intentos);
           estado =
             intentos >= this.#servicio.config.maxIntentos ? "FALLIDO" : "PENDIENTE";
           ultimoError = `${sanearError(error)}.${nota}`.trim().slice(0, 500);
@@ -229,11 +229,11 @@ class CorreoWorker {
             proximoIntento = new Date(Date.now() + retardo(intentos));
           }
           resultado.fallidos += 1;
-          console.error(`Correo ${correo.id} no enviado: ${ultimoError}`);
+          console.error(`Email ${email.id} no enviado: ${ultimoError}`);
         }
 
         await this.#db.query(SQL_MARCAR, [
-          correo.id,
+          email.id,
           estado,
           this.#servicio.config.proveedor,
           ultimoError,
@@ -249,5 +249,5 @@ class CorreoWorker {
   };
 }
 
-export const correoWorker = new CorreoWorker();
-export { CorreoWorker };
+export const emailWorker = new EmailWorker();
+export { EmailWorker };

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { User } from "../src/bo/Security/User.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearDbFalso, crearReq, crearRes, queries, HASH_CLAVE } from "./helpers.js";
 
 // La validación de contraseña corre antes de tocar la BD. Este doble falla si
@@ -29,7 +29,7 @@ async function rechaza(password, fragmento) {
   await assert.rejects(
     () => usuario.registrar({ ...base, password }),
     (error) => {
-      assert.ok(error instanceof ErrorNegocio, "debe ser ErrorNegocio");
+      assert.ok(error instanceof BusinessError, "debe ser BusinessError");
       assert.equal(error.status, 400);
       assert.match(error.message, fragmento);
       return true;
@@ -81,7 +81,7 @@ test("registrar exige al menos un perfil", async () => {
   await assert.rejects(
     () => usuario.registrar({ ...sinPerfiles, password: "abcdefg1" }),
     (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 400);
       assert.match(error.message, /al menos un perfil/i);
       return true;
@@ -96,7 +96,7 @@ test("registrar rechaza perfiles que no son ids enteros positivos", async () => 
     await assert.rejects(
       () => usuario.registrar({ ...base, perfiles, password: "abcdefg1" }),
       (error) => {
-        assert.ok(error instanceof ErrorNegocio);
+        assert.ok(error instanceof BusinessError);
         assert.equal(error.status, 400);
         assert.match(error.message, /ids enteros positivos/i);
         return true;
@@ -113,7 +113,7 @@ test("registrar rechaza un perfil inexistente o inactivo", async () => {
   await assert.rejects(
     () => usuario.registrar({ ...base, perfiles: [1, 2], password: "abcdefg1" }),
     (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 400);
       assert.match(error.message, /no existe o está inactivo/i);
       return true;
@@ -154,7 +154,7 @@ test("registrar impide que un no Superusuario asigne perfiles privilegiados", as
     await assert.rejects(
       () => usuario.registrar({ ...base, perfiles, password: "abcdefg1" }),
       (error) => {
-        assert.ok(error instanceof ErrorNegocio);
+        assert.ok(error instanceof BusinessError);
         assert.equal(error.status, 403);
         assert.match(error.message, /Solo Superusuario/i);
         return true;
@@ -190,7 +190,7 @@ test("cambiarClave exige sesión", async () => {
   const usuario = new User(dbQueRevienta, crearReq({}));
 
   await assert.rejects(() => usuario.cambiarClave("Password123", "NuevaClave123"), (error) => {
-    assert.ok(error instanceof ErrorNegocio);
+    assert.ok(error instanceof BusinessError);
     assert.equal(error.status, 401);
     return true;
   });
@@ -200,7 +200,7 @@ test("cambiarClave rechaza una clave nueva inválida antes de tocar la BD", asyn
   const usuario = new User(dbQueRevienta, crearReq({ userID: 1 }));
 
   await assert.rejects(() => usuario.cambiarClave("Password123", "corta"), (error) => {
-    assert.ok(error instanceof ErrorNegocio);
+    assert.ok(error instanceof BusinessError);
     assert.equal(error.status, 400);
     return true;
   });
@@ -211,7 +211,7 @@ test("cambiarClave rechaza la contraseña actual incorrecta", async () => {
   const usuario = new User(db, crearReq({ userID: 1 }));
 
   await assert.rejects(() => usuario.cambiarClave("incorrecta", "NuevaClave123"), (error) => {
-    assert.ok(error instanceof ErrorNegocio);
+    assert.ok(error instanceof BusinessError);
     assert.equal(error.status, 401);
     assert.match(error.message, /actual es incorrecta/i);
     return true;
@@ -241,7 +241,7 @@ test("cambiarClave rechaza reutilizar la contraseña actual", async () => {
   await assert.rejects(
     () => usuario.cambiarClave("Password123", "Password123"),
     (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 400);
       assert.match(error.message, /distinta de la actual/);
       return true;
@@ -285,7 +285,7 @@ const rechazaRegistro = async (cambios, fragmento) => {
   await assert.rejects(
     () => usuario.registrar({ ...base, password: "abcdefg1", ...cambios }),
     (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 400);
       assert.match(error.message, fragmento);
       return true;

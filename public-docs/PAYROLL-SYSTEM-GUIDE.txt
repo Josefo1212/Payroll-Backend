@@ -100,7 +100,7 @@ Concepto_persona
   Un concepto recurrente asignado a una persona, con vigencia y valor.
   Puede ser MONTO_FIJO o PORCENTAJE_SALARIO.
 
-Novedad
+Novelty
   Un movimiento puntual de un periodo: un bono, un descuento, horas extra.
   Nace PENDIENTE, se puede APROBAR o RECHAZAR y, al procesar, queda APLICADA.
 
@@ -177,7 +177,7 @@ Carpetas principales:
   src/config/database.js       Pool de pg y configuracion SSL
   src/services/                logica reutilizable sin BD ni sesion
   src/bo/<Subsistema>/         objetos de negocio y su queries.yaml
-  src/errors/                  ErrorNegocio y logs seguros
+  src/errors/                  BusinessError y logs seguros
   db/init.sql                  esquema base (se corre una vez)
   db/migrations/NNN_*.sql      cambios posteriores sobre base con datos
   db/seed-*.sql                datos iniciales (seguridad, usuario de prueba)
@@ -239,7 +239,7 @@ Paso 2. Security.executeMethod:
      verifica con hasOwnProperty que el metodo exista en el prototipo, que no
      sea "constructor" y que sea funcion. Si no: 501.
   f) Ejecucion: se instancia new Clase(db, req) y se llama al metodo con los
-     params. Si el BO lanza ErrorNegocio, se responde con su status. Si lanza
+     params. Si el BO lanza BusinessError, se responde con su status. Si lanza
      otra cosa, se registra y se responde 500 generico.
 
 Paso 3. El BO consulta la base con db.query o db.transaction y devuelve un
@@ -403,7 +403,7 @@ Concept (conceptos y recurrentes)
   quitarRecurrente      Cierra la vigencia (vigente_hasta) de un recurrente.
   listarRecurrentes     Lista los recurrentes de una persona.
 
-Novedad (movimientos puntuales del periodo)
+Novelty (movimientos puntuales del periodo)
   registrar             Solo en periodo BORRADOR; pide cantidad o monto.
   aprobar               PENDIENTE -> APROBADA.
   rechazar              PENDIENTE -> RECHAZADA.
@@ -447,7 +447,7 @@ Permisos:
 Descubrimiento:
   Security.refreshBo() recorre src/bo/ al arrancar. Un archivo
   src/bo/<Subsistema>/<Clase>.js se registra como <Subsistema>/<Clase>.
-  Los archivos con "_" al inicio se ignoran (por eso _scope.js y _fechas.js no
+  Los archivos con "_" al inicio se ignoran (por eso _scope.js y _dates.js no
   son clases de negocio). loader.js se registra como una "clase" loader por su
   nombre valido; es inofensivo y es comportamiento preexistente.
 
@@ -492,7 +492,7 @@ Conceptos recurrentes:
     el total de asignaciones). Se expresa como fraccion: 0.10 = 10%.
   - Tienen vigente_desde/vigente_hasta; solo aplican si el periodo cae dentro.
 
-Novedades:
+Noveltyes:
   - Solo se registran en periodos BORRADOR.
   - Deben traer cantidad o monto. Si hay cantidad y el concepto es de horas
     extra, se usa la tarifa de hora extra; si no, el valor hora.
@@ -522,7 +522,7 @@ Periodos y recibos:
 
 Fechas:
   - Se manejan como texto YYYY-MM-DD. node-pg entrega DATE como Date a
-    medianoche local; por eso existe src/bo/Payroll/_fechas.js (aFechaISO) y
+    medianoche local; por eso existe src/bo/Payroll/_dates.js (aFechaISO) y
     no se usa toISOString() a ciegas (en zonas con offset positivo devolveria
     el dia anterior).
 
@@ -745,10 +745,10 @@ Error de import de decimal.js:
 
 ¿Como agrego un bono mensual fijo?
   Payroll/Concept/asignarRecurrente con tipo_valor MONTO_FIJO. Si es puntual,
-  se registra como Novedad del periodo.
+  se registra como Novelty del periodo.
 
 ¿Como agrego una deduccion opcional?
-  Se usa el concepto DESCUENTO_OPCIONAL con asignarRecurrente o una Novedad.
+  Se usa el concepto DESCUENTO_OPCIONAL con asignarRecurrente o una Novelty.
 
 ¿Por que el saldo del prestamo no esta en una columna?
   Porque un campo calculado guardado se desincroniza. Se calcula sumando las

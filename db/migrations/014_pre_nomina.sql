@@ -1,7 +1,7 @@
 -- ==========================================================
 -- Migración 014 — Pre-nómina: borrador editable de la nómina
 --
--- Agrega el subsistema Payroll la clase PreNomina con sus cinco métodos
+-- Agrega el subsistema Payroll la clase PrePayroll con sus cinco métodos
 -- (generar, ver, guardar, eliminar, confirmar), el enum origen_linea y las
 -- tres tablas del borrador:
 --
@@ -9,7 +9,7 @@
 --   pre_nomina_recibo   una fila por persona/contrato
 --   pre_nomina_detalle  líneas, espejo de detalle_recibo + origen/editada
 --
--- Los métodos y la opción de menú "PreNomina" se conceden SOLO a RRHH y
+-- Los métodos y la opción de menú "PrePayroll" se conceden SOLO a RRHH y
 -- Superusuario. Administrador opera el resto de Payroll pero queda fuera de
 -- la pre-nómina; Empleado tampoco la ve.
 --
@@ -102,16 +102,16 @@ CREATE INDEX IF NOT EXISTS idx_pre_nomina_detalle_concepto
   ON pre_nomina_detalle (concepto_id);
 
 -- ----------------------------------------------------------
--- 3. Clase PreNomina en el subsistema Payroll
+-- 3. Clase PrePayroll en el subsistema Payroll
 -- ----------------------------------------------------------
 INSERT INTO clase (subsistema_id, nombre, descripcion)
-SELECT s.id, 'PreNomina', 'Borrador editable de la nómina del período'
+SELECT s.id, 'PrePayroll', 'Borrador editable de la nómina del período'
 FROM subsistema s
 WHERE s.nombre = 'Payroll'
 ON CONFLICT (subsistema_id, nombre) DO NOTHING;
 
 -- ----------------------------------------------------------
--- 4. Métodos de la clase PreNomina
+-- 4. Métodos de la clase PrePayroll
 -- ----------------------------------------------------------
 INSERT INTO metodo (clase_id, nombre, descripcion)
 SELECT c.id, m.nombre, m.descripcion
@@ -123,7 +123,7 @@ CROSS JOIN (VALUES
   ('eliminar',  'Elimina el borrador sin tocar el período'),
   ('confirmar', 'Escribe la nómina final, aplica novedades y cuotas y borra el borrador')
 ) AS m(nombre, descripcion)
-WHERE c.nombre = 'PreNomina'
+WHERE c.nombre = 'PrePayroll'
   AND c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Payroll')
 ON CONFLICT (clase_id, nombre) DO NOTHING;
 
@@ -134,7 +134,7 @@ INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
 JOIN clase c
-  ON c.nombre = 'PreNomina'
+  ON c.nombre = 'PrePayroll'
  AND c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Payroll')
 JOIN metodo m
   ON m.clase_id = c.id
@@ -143,10 +143,10 @@ WHERE pf.nombre_perfil IN ('RRHH', 'Superusuario')
 ON CONFLICT DO NOTHING;
 
 -- ----------------------------------------------------------
--- 6. Opción de menú "PreNomina" (subsistema Payroll, orden 10)
+-- 6. Opción de menú "PrePayroll" (subsistema Payroll, orden 10)
 -- ----------------------------------------------------------
 INSERT INTO opcion (subsistema_id, nombre, descripcion, orden)
-SELECT s.id, 'PreNomina', 'Borrador editable de la nómina del período', 10
+SELECT s.id, 'PrePayroll', 'Borrador editable de la nómina del período', 10
 FROM subsistema s
 WHERE s.nombre = 'Payroll'
 ON CONFLICT (subsistema_id, nombre) DO NOTHING;
@@ -155,7 +155,7 @@ INSERT INTO permiso_opcion (perfil_id, opcion_id)
 SELECT pf.id, o.id
 FROM perfil pf
 JOIN opcion o
-  ON o.nombre = 'PreNomina'
+  ON o.nombre = 'PrePayroll'
  AND o.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Payroll')
 WHERE pf.nombre_perfil IN ('RRHH', 'Superusuario')
 ON CONFLICT DO NOTHING;
@@ -165,7 +165,7 @@ ON CONFLICT DO NOTHING;
 -- ----------------------------------------------------------
 -- La 004 concede TODOS los métodos y opciones de Payroll a RRHH, GerenteRRHH,
 -- Administrador y Superusuario. Si se vuelve a correr después de esta
--- migración, PreNomina quedaría visible/ejecutable para Administrador. Se
+-- migración, PrePayroll quedaría visible/ejecutable para Administrador. Se
 -- revierte para que la pre-nómina sea solo de RRHH y Superusuario.
 DELETE FROM permiso_metodo pm
 USING metodo m, clase c, subsistema s, perfil pf
@@ -174,7 +174,7 @@ WHERE pm.metodo_id = m.id
   AND c.subsistema_id = s.id
   AND pm.perfil_id = pf.id
   AND s.nombre = 'Payroll'
-  AND c.nombre = 'PreNomina'
+  AND c.nombre = 'PrePayroll'
   AND m.nombre IN ('generar', 'ver', 'guardar', 'eliminar', 'confirmar')
   AND pf.nombre_perfil NOT IN ('RRHH', 'Superusuario');
 
@@ -184,7 +184,7 @@ WHERE po.opcion_id = o.id
   AND o.subsistema_id = s.id
   AND po.perfil_id = pf.id
   AND s.nombre = 'Payroll'
-  AND o.nombre = 'PreNomina'
+  AND o.nombre = 'PrePayroll'
   AND pf.nombre_perfil NOT IN ('RRHH', 'Superusuario');
 
 COMMIT;

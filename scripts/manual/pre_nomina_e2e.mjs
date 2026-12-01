@@ -268,8 +268,8 @@ try {
   ]);
   check("getOptions Superusuario", opcionesSuper.status, 200);
   check(
-    "Superusuario ve PreNomina",
-    opcionesSuper.body.some((opcion) => opcion.nombre === "PreNomina"),
+    "Superusuario ve PrePayroll",
+    opcionesSuper.body.some((opcion) => opcion.nombre === "PrePayroll"),
     true,
   );
 
@@ -278,8 +278,8 @@ try {
   ]);
   check("getOptions RRHH", opcionesRrhh.status, 200);
   check(
-    "RRHH ve PreNomina",
-    opcionesRrhh.body.some((opcion) => opcion.nombre === "PreNomina"),
+    "RRHH ve PrePayroll",
+    opcionesRrhh.body.some((opcion) => opcion.nombre === "PrePayroll"),
     true,
   );
 
@@ -292,8 +292,8 @@ try {
   );
   check("getOptions Administrador", opcionesAdmin.status, 200);
   check(
-    "Administrador NO ve PreNomina",
-    opcionesAdmin.body.some((opcion) => opcion.nombre === "PreNomina"),
+    "Administrador NO ve PrePayroll",
+    opcionesAdmin.body.some((opcion) => opcion.nombre === "PrePayroll"),
     false,
   );
 
@@ -305,7 +305,7 @@ try {
     {
       cedula: CEDULA,
       primer_nombre: "E2E",
-      primer_apellido: "PreNomina",
+      primer_apellido: "PrePayroll",
       email: EMAIL,
       username: USERNAME,
       password: CLAVE,
@@ -403,7 +403,7 @@ try {
   check("crear período", periodo.status, 200);
   const periodoId = periodo.body.id;
 
-  const novedad = await ejecutar(admin, "Payroll", "Novedad", "registrar", [
+  const novedad = await ejecutar(admin, "Payroll", "Novelty", "registrar", [
     personaId,
     horaExtra.id,
     periodoId,
@@ -413,14 +413,14 @@ try {
   check("registrar novedad", novedad.status, 200);
   const novedadId = novedad.body.id;
 
-  const aprobada = await ejecutar(admin, "Payroll", "Novedad", "aprobar", [
+  const aprobada = await ejecutar(admin, "Payroll", "Novelty", "aprobar", [
     novedadId,
   ]);
   check("aprobar novedad", aprobada.status, 200);
   check("novedad APROBADA", aprobada.body.estado, "APROBADA");
 
   // --- generar --------------------------------------------------------------
-  const generado = await ejecutar(admin, "Payroll", "PreNomina", "generar", [
+  const generado = await ejecutar(admin, "Payroll", "PrePayroll", "generar", [
     periodoId,
   ]);
   check("generar pre-nómina", generado.status, 200);
@@ -466,11 +466,11 @@ try {
   );
 
   // Generar NO aplica nada: novedad, cuota, préstamo y período intactos.
-  const { rows: estadoNovedad } = await db.query(
+  const { rows: estadoNovelty } = await db.query(
     "SELECT estado FROM novedad WHERE id = $1",
     [novedadId],
   );
-  check("generar no aplica la novedad", estadoNovedad[0].estado, "APROBADA");
+  check("generar no aplica la novedad", estadoNovelty[0].estado, "APROBADA");
   const { rows: estadoCuota } = await db.query(
     "SELECT estado FROM cuota_prestamo WHERE prestamo_id = $1 ORDER BY nro_cuota LIMIT 1",
     [prestamo.body.prestamo.id],
@@ -488,14 +488,14 @@ try {
   check("generar no procesa el período", estadoPeriodo[0].estado, "BORRADOR");
 
   // --- ver ------------------------------------------------------------------
-  const visto = await ejecutar(admin, "Payroll", "PreNomina", "ver", [
+  const visto = await ejecutar(admin, "Payroll", "PrePayroll", "ver", [
     preNominaId,
   ]);
   check("ver pre-nómina", visto.status, 200);
   check("ver devuelve el mismo neto", visto.body.preNomina.montoTotal, "361.40");
 
   // --- eliminar + generar (idempotencia) ------------------------------------
-  const eliminado = await ejecutar(admin, "Payroll", "PreNomina", "eliminar", [
+  const eliminado = await ejecutar(admin, "Payroll", "PrePayroll", "eliminar", [
     preNominaId,
   ]);
   check("eliminar pre-nómina", eliminado.status, 200);
@@ -510,7 +510,7 @@ try {
   const regenerado = await ejecutar(
     admin,
     "Payroll",
-    "PreNomina",
+    "PrePayroll",
     "generar",
     [periodoId],
   );
@@ -524,7 +524,7 @@ try {
     lineas.length,
   );
 
-  const duplicado = await ejecutar(admin, "Payroll", "PreNomina", "generar", [
+  const duplicado = await ejecutar(admin, "Payroll", "PrePayroll", "generar", [
     periodoId,
   ]);
   check("generar dos veces responde 409", duplicado.status, 409);
@@ -551,7 +551,7 @@ try {
   check("existe la línea de extra calculada", Boolean(extra), true);
   check("existe la línea de novedad", Boolean(novedadLinea), true);
 
-  const guardado = await ejecutar(admin, "Payroll", "PreNomina", "guardar", [
+  const guardado = await ejecutar(admin, "Payroll", "PrePayroll", "guardar", [
     preNominaId,
     1,
     {
@@ -612,7 +612,7 @@ try {
   const versionVieja = await ejecutar(
     admin,
     "Payroll",
-    "PreNomina",
+    "PrePayroll",
     "guardar",
     [preNominaId, 1, { recibos: [{ reciboId: recibo.id, lineas: [] }] }],
   );
@@ -626,7 +626,7 @@ try {
   const bloqueada = await ejecutar(
     admin,
     "Payroll",
-    "PreNomina",
+    "PrePayroll",
     "guardar",
     [preNominaId, 2, {
       recibos: [
@@ -641,7 +641,7 @@ try {
     "La línea no es editable; su valor lo manda su origen.",
   );
 
-  const vacio = await ejecutar(admin, "Payroll", "PreNomina", "guardar", [
+  const vacio = await ejecutar(admin, "Payroll", "PrePayroll", "guardar", [
     preNominaId,
     2,
     { recibos: [] },
@@ -657,7 +657,7 @@ try {
   const confirmarVieja = await ejecutar(
     admin,
     "Payroll",
-    "PreNomina",
+    "PrePayroll",
     "confirmar",
     [preNominaId, 1],
   );
@@ -666,7 +666,7 @@ try {
   const confirmado = await ejecutar(
     admin,
     "Payroll",
-    "PreNomina",
+    "PrePayroll",
     "confirmar",
     [preNominaId, 2],
   );
@@ -712,11 +712,11 @@ try {
   check("sueldo final sin origen", finalSueldo.novedad_id, null);
   const finalBono = detallesFinales.find((fila) => fila.codigo === "BONO");
   check("bono manual final", finalBono.monto, "25.00");
-  const finalNovedad = detallesFinales.find(
+  const finalNovelty = detallesFinales.find(
     (fila) => fila.codigo === "HORA_EXTRA" && fila.novedad_id != null,
   );
-  check("novedad final con FK", Boolean(finalNovedad), true);
-  check("monto de la novedad", finalNovedad.monto, "45.00");
+  check("novedad final con FK", Boolean(finalNovelty), true);
+  check("monto de la novedad", finalNovelty.monto, "45.00");
   const finalRecurrente = detallesFinales.find(
     (fila) => fila.concepto_persona_id != null,
   );
@@ -814,7 +814,7 @@ try {
   const empleadoGenera = await ejecutar(
     empleado,
     "Payroll",
-    "PreNomina",
+    "PrePayroll",
     "generar",
     [periodoId],
   );
@@ -825,7 +825,7 @@ try {
     "No autorizado para ejecutar el método.",
   );
 
-  const empleadoVer = await ejecutar(empleado, "Payroll", "PreNomina", "ver", [
+  const empleadoVer = await ejecutar(empleado, "Payroll", "PrePayroll", "ver", [
     preNominaId,
   ]);
   check("empleado no ve la pre-nómina", empleadoVer.status, 403);
@@ -868,15 +868,15 @@ try {
   );
   check("getOptions del administrador", opcionesTempAdmin.status, 200);
   check(
-    "el administrador NO ve PreNomina",
-    opcionesTempAdmin.body.some((opcion) => opcion.nombre === "PreNomina"),
+    "el administrador NO ve PrePayroll",
+    opcionesTempAdmin.body.some((opcion) => opcion.nombre === "PrePayroll"),
     false,
   );
 
   const adminGenera = await ejecutar(
     tempAdmin,
     "Payroll",
-    "PreNomina",
+    "PrePayroll",
     "generar",
     [periodoId],
   );

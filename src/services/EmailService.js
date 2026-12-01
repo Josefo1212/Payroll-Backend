@@ -1,11 +1,11 @@
 import "dotenv/config";
-import { ErrorNegocio } from "../errors/ErrorNegocio.js";
+import { BusinessError } from "../errors/BusinessError.js";
 import {
   PROVEEDORES,
   REINTENTOS_MAX,
   INTERVALO_BUCLE_MS,
-} from "./CorreoEnvioService.js";
-import { cuerpoHtml, esCorreoValido, normalizarCorreo } from "./NotificacionService.js";
+} from "./EmailDeliveryService.js";
+import { cuerpoHtml, esEmailValido, normalizarEmail } from "./NotificationService.js";
 
 const TIMEOUT_ENVIO_MS = 15_000;
 const PROVEEDORES_LOCALES = new Set(["consola", "ethereal"]);
@@ -15,7 +15,7 @@ const OPCIONES_NUMERICAS = {
   CORREO_MAX_INTENTOS: REINTENTOS_MAX,
 };
 
-// `ultimo_error` se guarda en la BD y se muestra en el centro de correos: no
+// `ultimo_error` se guarda en la BD y se muestra en el centro de emails: no
 // puede arrastrar credenciales de la URL ni claves de la cadena de conexión.
 export const sanearError = (error) => {
   const texto = String(error?.message ?? error ?? "Error desconocido")
@@ -35,7 +35,7 @@ const numeroPositivo = (valor, defecto) => {
   return Number.isInteger(numero) && numero > 0 ? numero : defecto;
 };
 
-export const leerConfiguracionCorreo = (entorno = process.env) => {
+export const leerConfiguracionEmail = (entorno = process.env) => {
   const proveedor = (entorno.CORREO_PROVEEDOR || "desactivado").toLowerCase();
   const config = {
     proveedor,
@@ -151,7 +151,7 @@ const construirMensaje = (mensaje, config, codificar) => ({
   })),
 });
 
-class CorreoService {
+class EmailService {
   #config;
   #entorno;
   #transportePrueba = null;
@@ -159,10 +159,10 @@ class CorreoService {
 
   constructor({ entorno = process.env } = {}) {
     this.#entorno = entorno;
-    this.#config = leerConfiguracionCorreo(entorno);
+    this.#config = leerConfiguracionEmail(entorno);
 
     // `consola` y `ethereal` imprimen o usan una cuenta desechable: en
-    // producción entregarían correo a nadie y dejarían una falsa sensación de
+    // producción entregarían email a nadie y dejarían una falsa sensación de
     // envío. Fallar aquí evita que el servidor arranque en ese estado.
     if (
       entorno.NODE_ENV === "production" &&
@@ -194,15 +194,15 @@ class CorreoService {
   };
 
   enviar = async (mensaje) => {
-    const destinatario = normalizarCorreo(mensaje?.destinatario);
-    if (!esCorreoValido(destinatario)) {
-      throw new ErrorNegocio("El destinatario del correo no es válido.", 400);
+    const destinatario = normalizarEmail(mensaje?.destinatario);
+    if (!esEmailValido(destinatario)) {
+      throw new BusinessError("El destinatario del email no es válido.", 400);
     }
     const asunto = String(mensaje.asunto ?? "")
       .trim()
       .slice(0, 200);
     if (!asunto) {
-      throw new ErrorNegocio("El asunto del correo es obligatorio.", 400);
+      throw new BusinessError("El asunto del email es obligatorio.", 400);
     }
     const texto = String(mensaje.texto ?? "");
     const preparado = {
@@ -216,12 +216,12 @@ class CorreoService {
 
     if (!this.#config.configurado) {
       throw new Error(
-        `Correo no configurado: ${this.#config.motivo}. El mensaje queda en la cola.`,
+        `Email no configurado: ${this.#config.motivo}. El mensaje queda en la cola.`,
       );
     }
 
     if (proveedor === "consola") {
-      console.info("[correo:consola]", {
+      console.info("[email:consola]", {
         para: destinatario,
         asunto,
         caracteres: texto.length,
@@ -240,13 +240,13 @@ class CorreoService {
           const modulo = await import("nodemailer");
           const nodemailer = modulo.default ?? modulo;
           console.info(
-            `[correo:ethereal] Vista previa: ${nodemailer.getTestMessageUrl(informacion)}`,
+            `[email:ethereal] Vista previa: ${nodemailer.getTestMessageUrl(informacion)}`,
           );
         }
         return { proveedor, mensajeId: informacion?.messageId ?? null };
       } finally {
         // Ethereal reutiliza la cuenta de prueba; cerrarla dejaría el
-        // transporte inservible para los siguientes correos del lote.
+        // transporte inservible para los siguientes emails del lote.
         if (proveedor === "smtp") {
           transporte.close?.();
         }
@@ -303,5 +303,5 @@ class CorreoService {
   };
 }
 
-export const correoService = new CorreoService();
-export { CorreoService, TIMEOUT_ENVIO_MS, INTERVALO_BUCLE_MS };
+export const emailService = new EmailService();
+export { EmailService, TIMEOUT_ENVIO_MS, INTERVALO_BUCLE_MS };

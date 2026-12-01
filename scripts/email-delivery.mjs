@@ -1,9 +1,9 @@
-// Envoltorio de CorreoWorker.procesarAhora(). El worker del servidor ya envía
+// Envoltorio de EmailWorker.procesarAhora(). El worker del servidor ya envía
 // solo; este script queda para ejecutar una pasada manual (o simular).
-//   pnpm correos -- --simular
-//   pnpm correos -- --proveedor consola
-//   pnpm correos -- --proveedor smtp --bucle
-//   pnpm correos -- --periodo <uuid>
+//   pnpm emails -- --simular
+//   pnpm emails -- --proveedor consola
+//   pnpm emails -- --proveedor smtp --bucle
+//   pnpm emails -- --periodo <uuid>
 
 import "dotenv/config";
 
@@ -26,12 +26,12 @@ if (argumentos.includes("--limite")) {
 
 const { db } = await import("../src/database/Database.js");
 const { leerOpciones, validarOpciones } = await import(
-  "../src/services/CorreoEnvioService.js"
+  "../src/services/EmailDeliveryService.js"
 );
 
 const SIMULAR = `
   SELECT id, destinatario, asunto, cuerpo, adjunto_nombre
-    FROM notificacion_correo
+    FROM notificacion_email
    WHERE estado = 'PENDIENTE'
       OR (estado = 'FALLIDO' AND intentos < $2)
    ORDER BY creado_en
@@ -49,26 +49,26 @@ const main = async () => {
 
   if (opciones.simular) {
     const { rows } = await db.query(SIMULAR, [opciones.limite, Number(process.env.CORREO_MAX_INTENTOS || 5)]);
-    for (const correo of rows) {
+    for (const email of rows) {
       console.log("----- CORREO SIMULADO -----");
-      console.log(`Para: ${correo.destinatario}`);
-      console.log(`Asunto: ${correo.asunto}`);
-      console.log(correo.cuerpo);
-      if (correo.adjunto_nombre) {
-        console.log(`Adjunto: ${correo.adjunto_nombre}`);
+      console.log(`Para: ${email.destinatario}`);
+      console.log(`Asunto: ${email.asunto}`);
+      console.log(email.cuerpo);
+      if (email.adjunto_nombre) {
+        console.log(`Adjunto: ${email.adjunto_nombre}`);
       }
     }
     console.log(`Pendientes: ${rows.length}. Ninguno fue marcado como enviado.`);
     return;
   }
 
-  const { correoWorker } = await import("../src/services/CorreoWorker.js");
-  const resultado = await correoWorker.procesarAhora({
+  const { emailWorker } = await import("../src/services/EmailWorker.js");
+  const resultado = await emailWorker.procesarAhora({
     periodoId,
     ids: ids?.length ? ids : null,
   });
   console.log(
-    `Correos enviados: ${resultado.enviados}. Fallidos: ${resultado.fallidos}. ` +
+    `Emails enviados: ${resultado.enviados}. Fallidos: ${resultado.fallidos}. ` +
       `Pendientes: ${resultado.pendientes}.`,
   );
   if (resultado.fallidos > 0) {
@@ -90,7 +90,7 @@ const main = async () => {
   while (activo) {
     await new Promise((resolve) => setTimeout(resolve, pausa));
     if (activo) {
-      await correoWorker.procesarAhora({ periodoId });
+      await emailWorker.procesarAhora({ periodoId });
     }
   }
 };
@@ -98,7 +98,7 @@ const main = async () => {
 try {
   await main();
 } catch (error) {
-  console.error("No se pudo procesar la cola de correos:", error?.message ?? error);
+  console.error("No se pudo procesar la cola de emails:", error?.message ?? error);
   process.exitCode = 1;
 } finally {
   await db.pool.end();

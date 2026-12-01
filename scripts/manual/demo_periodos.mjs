@@ -6,7 +6,7 @@
 //      descuentan en su período y admin_prueba entra en las quincenas nuevas
 //      porque el seed le dio contrato de empleado.
 //   3. Genera la pre-nómina de "Semana 4 de noviembre 2026" y la deja en
-//      borrador, lista para abrir en /payroll/pre-nomina. La quincena 1 de
+//      borrador, lista para abrir en /payroll/pre-payroll. La quincena 1 de
 //      noviembre ya está PROCESADA y no admite un borrador.
 //
 // Usa los objetos de negocio reales (no SQL a mano), así los montos son los
@@ -19,7 +19,7 @@
 import "./_guard.mjs";
 import { db } from "../../src/database/Database.js";
 import { Period } from "../../src/bo/Payroll/Period.js";
-import { PreNomina } from "../../src/bo/Payroll/PreNomina.js";
+import { PrePayroll } from "../../src/bo/Payroll/PrePayroll.js";
 
 const DESCRIPCION_SEMANAL_PAGADA = "Semana 1 de octubre 2026";
 // En orden cronológico dentro de cada frecuencia: cada período descuenta las
@@ -50,7 +50,7 @@ if (!admin) {
 
 const req = { session: { userID: admin.id } };
 const periodos = new Period(db, req);
-const preNomina = new PreNomina(db, req);
+const preNomina = new PrePayroll(db, req);
 
 const porDescripcion = async (descripcion) => {
   const lista = await periodos.listar();

@@ -1,8 +1,8 @@
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { personaIdDeSesion } from "./_scope.js";
-import { aFechaISO } from "./_fechas.js";
-import { textoService } from "../../services/TextoService.js";
+import { aFechaISO } from "./_dates.js";
+import { textoService } from "../../services/TextService.js";
 
 const FECHA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -20,7 +20,7 @@ export class Hours {
 
   #validarFecha = (fecha, campo) => {
     if (typeof fecha !== "string" || !FECHA_VALIDA.test(fecha)) {
-      throw new ErrorNegocio(`${campo} debe tener formato YYYY-MM-DD.`, 400);
+      throw new BusinessError(`${campo} debe tener formato YYYY-MM-DD.`, 400);
     }
   };
 
@@ -35,7 +35,7 @@ export class Hours {
     this.#validarFecha(fechaInicio, "fecha_inicio");
     this.#validarFecha(fechaFin, "fecha_fin");
     if (fechaFin < fechaInicio) {
-      throw new ErrorNegocio("fecha_fin no puede ser anterior a fecha_inicio.", 400);
+      throw new BusinessError("fecha_fin no puede ser anterior a fecha_inicio.", 400);
     }
     return { inicio: fechaInicio, fin: fechaFin };
   };
@@ -45,7 +45,7 @@ export class Hours {
       aFechaISO(fecha),
     ]);
     if (rows.length > 0) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         "El día pertenece a un período procesado o pagado; no se puede modificar.",
         409,
       );
@@ -55,23 +55,23 @@ export class Hours {
   async registrar(personaId, fecha, horasNormales, horasExtra = 0, observacion = null) {
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof personaId !== "string" || personaId.trim() === "") {
-      throw new ErrorNegocio("persona_id es obligatorio.", 400);
+      throw new BusinessError("persona_id es obligatorio.", 400);
     }
     this.#validarFecha(fecha, "fecha");
 
     const normales = Number(horasNormales ?? 0);
     const extra = Number(horasExtra ?? 0);
     if (!Number.isFinite(normales) || !Number.isFinite(extra)) {
-      throw new ErrorNegocio("Las horas deben ser números.", 400);
+      throw new BusinessError("Las horas deben ser números.", 400);
     }
     if (normales < 0 || extra < 0) {
-      throw new ErrorNegocio("Las horas no pueden ser negativas.", 400);
+      throw new BusinessError("Las horas no pueden ser negativas.", 400);
     }
     if (normales + extra <= 0) {
-      throw new ErrorNegocio("Debe registrar al menos una hora.", 400);
+      throw new BusinessError("Debe registrar al menos una hora.", 400);
     }
 
     const observacionLimpia = textoService.opcional(observacion, "observacion", 200);
@@ -90,10 +90,10 @@ export class Hours {
       return rows[0];
     } catch (error) {
       if (error?.code === "23505") {
-        throw new ErrorNegocio("Ya hay horas registradas para esa persona en esa fecha.", 409);
+        throw new BusinessError("Ya hay horas registradas para esa persona en esa fecha.", 409);
       }
       if (error?.code === "23503") {
-        throw new ErrorNegocio("La persona no existe.", 400);
+        throw new BusinessError("La persona no existe.", 400);
       }
       throw error;
     }
@@ -102,22 +102,22 @@ export class Hours {
   async registrarExtra(personaId, fecha, horasExtra, observacion = null) {
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof personaId !== "string" || personaId.trim() === "") {
-      throw new ErrorNegocio("persona_id es obligatorio.", 400);
+      throw new BusinessError("persona_id es obligatorio.", 400);
     }
     this.#validarFecha(fecha, "fecha");
 
     const extra = Number(horasExtra);
     if (!Number.isFinite(extra)) {
-      throw new ErrorNegocio("Las horas extra deben ser un número.", 400);
+      throw new BusinessError("Las horas extra deben ser un número.", 400);
     }
     if (extra <= 0) {
-      throw new ErrorNegocio("Las horas extra deben ser mayores que cero.", 400);
+      throw new BusinessError("Las horas extra deben ser mayores que cero.", 400);
     }
     if (extra > 999.99) {
-      throw new ErrorNegocio("Las horas extra exceden el máximo permitido.", 400);
+      throw new BusinessError("Las horas extra exceden el máximo permitido.", 400);
     }
 
     const observacionLimpia = textoService.opcional(observacion, "observacion", 200);
@@ -135,10 +135,10 @@ export class Hours {
       return rows[0];
     } catch (error) {
       if (error?.code === "23503") {
-        throw new ErrorNegocio("La persona no existe.", 400);
+        throw new BusinessError("La persona no existe.", 400);
       }
       if (error?.code === "22003") {
-        throw new ErrorNegocio("Las horas extra acumuladas exceden el máximo permitido.", 400);
+        throw new BusinessError("Las horas extra acumuladas exceden el máximo permitido.", 400);
       }
       throw error;
     }
@@ -146,13 +146,13 @@ export class Hours {
 
   async listarExtrasPorPeriodo(periodoId) {
     if (typeof periodoId !== "string" || periodoId.trim() === "") {
-      throw new ErrorNegocio("periodo_id es obligatorio.", 400);
+      throw new BusinessError("periodo_id es obligatorio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findPeriodoById, [periodoId]);
     const periodo = rows[0];
     if (!periodo) {
-      throw new ErrorNegocio("El período no existe.", 404);
+      throw new BusinessError("El período no existe.", 404);
     }
 
     const { rows: extras } = await this.#db.query(queries.findExtrasPorPeriodo, [
@@ -164,16 +164,16 @@ export class Hours {
 
   async quitarExtra(id) {
     if (typeof id !== "string" || id.trim() === "") {
-      throw new ErrorNegocio("El id del registro es obligatorio.", 400);
+      throw new BusinessError("El id del registro es obligatorio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findRegistroHorasConHoras, [id]);
     const registro = rows[0];
     if (!registro) {
-      throw new ErrorNegocio("El registro de horas no existe.", 404);
+      throw new BusinessError("El registro de horas no existe.", 404);
     }
     if (Number(registro.horas_extra) <= 0) {
-      throw new ErrorNegocio("El registro no tiene horas extra para quitar.", 409);
+      throw new BusinessError("El registro no tiene horas extra para quitar.", 409);
     }
 
     await this.#exigirDiaEditable(registro.fecha);
@@ -191,12 +191,12 @@ export class Hours {
 
   async listarPorPersona(personaId, fechaInicio, fechaFin) {
     if (typeof personaId !== "string" || personaId.trim() === "") {
-      throw new ErrorNegocio("persona_id es obligatorio.", 400);
+      throw new BusinessError("persona_id es obligatorio.", 400);
     }
     this.#validarFecha(fechaInicio, "fecha_inicio");
     this.#validarFecha(fechaFin, "fecha_fin");
     if (fechaFin < fechaInicio) {
-      throw new ErrorNegocio("fecha_fin no puede ser anterior a fecha_inicio.", 400);
+      throw new BusinessError("fecha_fin no puede ser anterior a fecha_inicio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findHorasPorPersona, [
@@ -209,13 +209,13 @@ export class Hours {
 
   async listarPorPeriodo(periodoId) {
     if (typeof periodoId !== "string" || periodoId.trim() === "") {
-      throw new ErrorNegocio("periodo_id es obligatorio.", 400);
+      throw new BusinessError("periodo_id es obligatorio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findPeriodoById, [periodoId]);
     const periodo = rows[0];
     if (!periodo) {
-      throw new ErrorNegocio("El período no existe.", 404);
+      throw new BusinessError("El período no existe.", 404);
     }
 
     const { rows: horas } = await this.#db.query(queries.findHorasPorPeriodo, [
@@ -239,13 +239,13 @@ export class Hours {
 
   async eliminar(id) {
     if (typeof id !== "string" || id.trim() === "") {
-      throw new ErrorNegocio("El id del registro es obligatorio.", 400);
+      throw new BusinessError("El id del registro es obligatorio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findRegistroHorasById, [id]);
     const registro = rows[0];
     if (!registro) {
-      throw new ErrorNegocio("El registro de horas no existe.", 404);
+      throw new BusinessError("El registro de horas no existe.", 404);
     }
 
     await this.#exigirDiaEditable(registro.fecha);

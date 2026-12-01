@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Period } from "../src/bo/Payroll/Period.js";
 import { queries } from "../src/bo/Payroll/loader.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { crearReq } from "./helpers.js";
 
 const PERIODO_ID = "33333333-3333-4333-8333-333333333333";
@@ -153,7 +153,7 @@ test("resumen exige periodo_id y período existente", async () => {
   await assert.rejects(
     () => period.resumen("   "),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 400 &&
       /periodo_id/.test(error.message),
   );
@@ -162,7 +162,7 @@ test("resumen exige periodo_id y período existente", async () => {
   await assert.rejects(
     () => periodSinFila.resumen(PERIODO_ID),
     (error) =>
-      error instanceof ErrorNegocio &&
+      error instanceof BusinessError &&
       error.status === 404 &&
       /no existe/.test(error.message),
   );

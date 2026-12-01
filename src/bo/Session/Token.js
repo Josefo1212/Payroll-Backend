@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { tokenService } from "../../services/TokenService.js";
 
 const COOKIE_ACCESS = "access_token";
@@ -19,7 +19,7 @@ export class Token {
   async refresh() {
     const presentado = this.#leerRefresh();
     if (!presentado) {
-      throw new ErrorNegocio(MENSAJE, 401);
+      throw new BusinessError(MENSAJE, 401);
     }
 
     const hash = tokenService.hashRefresh(presentado);
@@ -27,7 +27,7 @@ export class Token {
     const fila = rows[0];
 
     if (!fila) {
-      throw new ErrorNegocio(MENSAJE, 401);
+      throw new BusinessError(MENSAJE, 401);
     }
 
     if (fila.revocado_en || fila.reemplazado_por) {
@@ -35,11 +35,11 @@ export class Token {
       console.warn(
         `Refresh reusado: familia ${fila.familia_id} revocada por completo.`,
       );
-      throw new ErrorNegocio(MENSAJE, 401);
+      throw new BusinessError(MENSAJE, 401);
     }
 
     if (new Date(fila.expira_en) <= new Date()) {
-      throw new ErrorNegocio(MENSAJE, 401);
+      throw new BusinessError(MENSAJE, 401);
     }
 
     const { rows: usuarioActivo } = await this.#db.query(queries.findUserActiveById, [
@@ -47,7 +47,7 @@ export class Token {
     ]);
     if (!usuarioActivo[0]?.activo) {
       await this.#db.query(queries.revokeFamily, [fila.familia_id]);
-      throw new ErrorNegocio(MENSAJE, 401);
+      throw new BusinessError(MENSAJE, 401);
     }
 
     const { rows: perfiles } = await this.#db.query(queries.findProfilesByUserId, [
@@ -55,7 +55,7 @@ export class Token {
     ]);
     if (perfiles.length === 0) {
       await this.#db.query(queries.revokeFamily, [fila.familia_id]);
-      throw new ErrorNegocio(MENSAJE, 401);
+      throw new BusinessError(MENSAJE, 401);
     }
 
     const { valor, hash: hashNuevo } = tokenService.generarRefresh();
@@ -70,11 +70,11 @@ export class Token {
 
       if (!actual || actual.revocado_en || actual.reemplazado_por) {
         await cliente.query(queries.revokeFamily, [fila.familia_id]);
-        throw new ErrorNegocio(MENSAJE, 401);
+        throw new BusinessError(MENSAJE, 401);
       }
 
       if (new Date(actual.expira_en) <= new Date()) {
-        throw new ErrorNegocio(MENSAJE, 401);
+        throw new BusinessError(MENSAJE, 401);
       }
 
       const { rows: creada } = await cliente.query(queries.insertRefreshToken, [

@@ -220,9 +220,9 @@ findRecurrentesVigentesPorPersona: |
   ORDER BY cp.id
 
 # ---------------------------------------------------------------------------
-# Novedades
+# Noveltyes
 # ---------------------------------------------------------------------------
-insertNovedad: |
+insertNovelty: |
   INSERT INTO novedad
     (persona_id, concepto_id, periodo_nomina_id, fecha, cantidad, monto,
      estado, observacion, registrado_por)
@@ -230,13 +230,13 @@ insertNovedad: |
   RETURNING id, persona_id, concepto_id, periodo_nomina_id, fecha,
             cantidad, monto, estado, observacion, created_at
 
-findNovedadById: |
+findNoveltyById: |
   SELECT id, persona_id, concepto_id, periodo_nomina_id, fecha,
          cantidad, monto, estado, observacion
   FROM novedad
   WHERE id = $1
 
-aprobarNovedad: |
+aprobarNovelty: |
   UPDATE novedad
      SET estado = 'APROBADA',
          aprobado_por = $2
@@ -244,7 +244,7 @@ aprobarNovedad: |
      AND estado = 'PENDIENTE'
   RETURNING id, estado
 
-rechazarNovedad: |
+rechazarNovelty: |
   UPDATE novedad
      SET estado = 'RECHAZADA',
          aprobado_por = $2
@@ -252,7 +252,7 @@ rechazarNovedad: |
      AND estado = 'PENDIENTE'
   RETURNING id, estado
 
-findNovedadesPorPeriodo: |
+findNoveltyesPorPeriodo: |
   SELECT n.id, n.persona_id, n.concepto_id, n.periodo_nomina_id, n.fecha,
          n.cantidad, n.monto, n.estado, n.observacion,
          p.cedula, p.primer_nombre, p.primer_apellido,
@@ -263,7 +263,7 @@ findNovedadesPorPeriodo: |
   WHERE n.periodo_nomina_id = $1
   ORDER BY p.primer_apellido, p.primer_nombre, n.fecha
 
-findNovedadesAprobadasPorPersona: |
+findNoveltyesAprobadasPorPersona: |
   SELECT n.id, n.concepto_id, n.cantidad, n.monto, n.fecha,
          co.codigo, co.nombre_concepto, co.tipo_concepto, co.categoria,
          co.unidad, co.afecta_base_ley
@@ -274,7 +274,7 @@ findNovedadesAprobadasPorPersona: |
     AND n.estado = 'APROBADA'
   ORDER BY n.fecha
 
-marcarNovedadesAplicadas: |
+marcarNoveltyesAplicadas: |
   UPDATE novedad
      SET estado = 'APLICADA'
    WHERE periodo_nomina_id = $1
@@ -282,7 +282,7 @@ marcarNovedadesAplicadas: |
      AND estado = 'APROBADA'
   RETURNING id
 
-revertirNovedadesAplicadas: |
+revertirNoveltyesAplicadas: |
   UPDATE novedad
      SET estado = 'APROBADA'
    WHERE periodo_nomina_id = $1
@@ -576,7 +576,7 @@ pagarRecibosPeriodo: |
      AND r.estado = 'PENDIENTE'
   RETURNING id
 
-findRecibosParaCorreoPorPeriodo: |
+findRecibosParaEmailPorPeriodo: |
   SELECT r.id, r.persona_id, r.periodo_nomina_id, r.contrato_id,
          r.fecha_emision, r.total_asignaciones, r.total_deducciones,
          r.monto_total, r.estado, r.fecha_pago, r.metodo_pago,
@@ -740,7 +740,7 @@ darDeBajaAfiliacion: |
   RETURNING id, estado, fecha_baja
 
 # ---------------------------------------------------------------------------
-# Pre-nómina (Payroll/PreNomina)
+# Pre-nómina (Payroll/PrePayroll)
 # ---------------------------------------------------------------------------
 # Bloquea la fila del período: generar, procesar y confirmar se serializan
 # sobre ella para que no convivan borrador y recibo final.
@@ -750,12 +750,12 @@ findPeriodoByIdForUpdate: |
   WHERE id = $1
   FOR UPDATE
 
-findPreNominaByPeriodo: |
+findPrePayrollByPeriodo: |
   SELECT id, version
   FROM pre_nomina
   WHERE periodo_nomina_id = $1
 
-findPreNominaById: |
+findPrePayrollById: |
   SELECT pn.id, pn.periodo_nomina_id, pn.version, pn.generado_por,
          pn.fecha_generacion, pn.actualizado_por, pn.fecha_actualizacion,
          p.fecha_inicio, p.fecha_fin, p.frecuencia, p.estado AS periodo_estado,
@@ -766,18 +766,18 @@ findPreNominaById: |
 
 # FOR UPDATE OF pn: el JOIN con periodo_nomina no debe bloquear el período
 # (el orden de bloqueo es período -> borrador, ver confirmar).
-findPreNominaByIdForUpdate: |
+findPrePayrollByIdForUpdate: |
   SELECT pn.id, pn.periodo_nomina_id, pn.version
   FROM pre_nomina pn
   WHERE pn.id = $1
   FOR UPDATE OF pn
 
-insertPreNomina: |
+insertPrePayroll: |
   INSERT INTO pre_nomina (periodo_nomina_id, generado_por)
   VALUES ($1, $2)
   RETURNING id, periodo_nomina_id, version
 
-touchPreNomina: |
+touchPrePayroll: |
   UPDATE pre_nomina
      SET version = version + 1,
          actualizado_por = $2,
@@ -785,12 +785,12 @@ touchPreNomina: |
    WHERE id = $1
   RETURNING version
 
-deletePreNomina: |
+deletePrePayroll: |
   DELETE FROM pre_nomina
   WHERE id = $1
   RETURNING id, periodo_nomina_id
 
-findPreNominasRecibos: |
+findPrePayrollsRecibos: |
   SELECT pr.id, pr.persona_id, pr.contrato_id, pr.total_asignaciones,
          pr.total_deducciones, pr.monto_total,
          p.cedula, p.primer_nombre, p.primer_apellido
@@ -802,7 +802,7 @@ findPreNominasRecibos: |
 # Una sola consulta para todo el borrador (evita N+1 al armar `ver`).
 # Trae tipo/categoría/afecta_base_ley del concepto: el recálculo de ley los
 # necesita y no se guardan en el borrador (el concepto es la autoridad).
-findPreNominaDetalle: |
+findPrePayrollDetalle: |
   SELECT d.id, d.pre_nomina_recibo_id, d.concepto_id, d.origen,
          d.cuota_prestamo_id, d.novedad_id, d.concepto_persona_id,
          d.parametro_aporte_id, d.base_calculo, d.tasa_aplicada,
@@ -822,7 +822,7 @@ findPreNominaDetalle: |
     END,
     co.codigo
 
-insertPreNominaRecibo: |
+insertPrePayrollRecibo: |
   INSERT INTO pre_nomina_recibo
     (pre_nomina_id, persona_id, contrato_id, total_asignaciones,
      total_deducciones, monto_total)
@@ -830,7 +830,7 @@ insertPreNominaRecibo: |
   RETURNING id, persona_id, contrato_id, total_asignaciones,
             total_deducciones, monto_total
 
-updatePreNominaReciboTotales: |
+updatePrePayrollReciboTotales: |
   UPDATE pre_nomina_recibo
      SET total_asignaciones = $2::numeric(12,2),
          total_deducciones = $3::numeric(12,2),
@@ -840,7 +840,7 @@ updatePreNominaReciboTotales: |
 
 # Casts explícitos: los parámetros que llegan null (base_calculo, tasa,
 # cantidad) no deben resolverse como text.
-insertPreNominaDetalle: |
+insertPrePayrollDetalle: |
   INSERT INTO pre_nomina_detalle
     (pre_nomina_recibo_id, concepto_id, origen, cuota_prestamo_id,
      novedad_id, concepto_persona_id, parametro_aporte_id, base_calculo,
@@ -849,7 +849,7 @@ insertPreNominaDetalle: |
           $10::numeric(8,2), $11::numeric(12,2), $12)
   RETURNING id
 
-updatePreNominaDetalleMonto: |
+updatePrePayrollDetalleMonto: |
   UPDATE pre_nomina_detalle
      SET monto = $2::numeric(12,2),
          cantidad_unidades = $3::numeric(8,2),
@@ -857,20 +857,20 @@ updatePreNominaDetalleMonto: |
    WHERE id = $1
   RETURNING id
 
-updatePreNominaDetalleLey: |
+updatePrePayrollDetalleLey: |
   UPDATE pre_nomina_detalle
      SET base_calculo = $2::numeric(12,2),
          monto = $3::numeric(12,2)
    WHERE id = $1
   RETURNING id
 
-deletePreNominaDetalle: |
+deletePrePayrollDetalle: |
   DELETE FROM pre_nomina_detalle
   WHERE id = $1
   RETURNING id
 
 # Semántica "reemplazo": se borran las editables del recibo que no vinieron.
-deletePreNominaDetalleEditables: |
+deletePrePayrollDetalleEditables: |
   DELETE FROM pre_nomina_detalle
   WHERE pre_nomina_recibo_id = $1
     AND origen IN ('CALCULADA', 'MANUAL')
@@ -883,7 +883,7 @@ findParametrosAportePorIds: |
   WHERE id = ANY($1::int[])
 
 # Guardas de confirmar: lo que se agregó DESPUÉS de generar quedaría fuera.
-findNovedadesAprobadasFueraDelBorrador: |
+findNoveltyesAprobadasFueraDelBorrador: |
   SELECT COUNT(*)::int AS total
   FROM novedad n
   WHERE n.periodo_nomina_id = $1
@@ -916,7 +916,7 @@ findCuotasPendientesFueraDelBorrador: |
 
 # Confirmar marca POR ID, no por persona/período: no toca una fila que se
 # agregó después de generar.
-marcarNovedadAplicadaPorId: |
+marcarNoveltyAplicadaPorId: |
   UPDATE novedad
      SET estado = 'APLICADA'
    WHERE id = $1
@@ -1054,16 +1054,16 @@ listarMotivosDespido: |
   ORDER BY e.enumsortorder
 
 # ---------------------------------------------------------------------------
-# Centro de correos (Payroll/Correo)
+# Centro de emails (Payroll/Email)
 # ---------------------------------------------------------------------------
-listarCorreos: |
+listarEmails: |
   SELECT n.id, n.tipo, n.referencia_tipo, n.referencia_id,
          n.periodo_id, n.persona_id, n.destinatario, n.asunto, n.cuerpo,
          n.estado, n.proveedor, n.intentos, n.ultimo_error,
          n.creado_en, n.enviado_en, n.proximo_intento, n.adjunto_nombre,
          pn.descripcion AS periodo_descripcion,
          trim(concat_ws(' ', p.primer_nombre, p.primer_apellido)) AS persona_nombre
-    FROM notificacion_correo n
+    FROM notificacion_email n
     LEFT JOIN periodo_nomina pn ON pn.id = n.periodo_id
     LEFT JOIN persona p ON p.id = n.persona_id
    WHERE ($1::varchar IS NULL OR n.tipo::varchar = $1)
@@ -1075,9 +1075,9 @@ listarCorreos: |
    ORDER BY n.creado_en DESC
    LIMIT $6 OFFSET $7
 
-contarCorreos: |
+contarEmails: |
   SELECT count(*)::int AS total
-    FROM notificacion_correo n
+    FROM notificacion_email n
    WHERE ($1::varchar IS NULL OR n.tipo::varchar = $1)
      AND ($2::varchar IS NULL OR n.estado::varchar = $2)
      AND ($3::uuid IS NULL OR n.periodo_id = $3)
@@ -1085,24 +1085,24 @@ contarCorreos: |
      AND ($5::varchar IS NULL OR n.destinatario ILIKE '%' || $5 || '%'
           OR n.asunto ILIKE '%' || $5 || '%')
 
-resumenCorreos: |
+resumenEmails: |
   SELECT estado, count(*)::int AS total
-    FROM notificacion_correo
+    FROM notificacion_email
    GROUP BY estado
 
-resumenCorreosPorPeriodo: |
+resumenEmailsPorPeriodo: |
   SELECT periodo_id, estado, count(*)::int AS total
-    FROM notificacion_correo
+    FROM notificacion_email
    WHERE periodo_id IS NOT NULL
    GROUP BY periodo_id, estado
 
-findCorreoPorId: |
+findEmailPorId: |
   SELECT id, tipo, estado, referencia_id, destinatario, asunto, intentos
-    FROM notificacion_correo
+    FROM notificacion_email
    WHERE id = $1
 
-reenviarCorreo: |
-  UPDATE notificacion_correo
+reenviarEmail: |
+  UPDATE notificacion_email
      SET estado = 'PENDIENTE',
          intentos = 0,
          ultimo_error = NULL,
@@ -1112,7 +1112,7 @@ reenviarCorreo: |
      AND estado IN ('FALLIDO', 'ENVIADO')
   RETURNING id, estado, destinatario, asunto
 
-findPersonaParaCorreo: |
+findPersonaParaEmail: |
   SELECT id, email, primer_nombre, primer_apellido, estado
     FROM persona
    WHERE id = $1
@@ -1123,14 +1123,14 @@ actualizarEmailPersona: |
    WHERE id = $1
   RETURNING id, email, primer_nombre, primer_apellido
 
-findDespidoParaCorreo: |
+findDespidoParaEmail: |
   SELECT d.id, d.persona_id, d.motivo, d.fecha_despido, d.descripcion,
          p.email, p.primer_nombre, p.primer_apellido
     FROM despido d
     JOIN persona p ON p.id = d.persona_id
    WHERE d.id = $1
 
-# Avisos colectivos: empleados activos con correo, más quienes tienen un
+# Avisos colectivos: empleados activos con email, más quienes tienen un
 # perfil de RRHH/Administración/Superusuario activo. La persona excluida es la
 # que se acaba de despedir: ya recibe su notificación individual.
 destinatariosAvisoColectivo: |
@@ -1165,16 +1165,16 @@ destinatariosAvisoColectivo: |
 
 # Una sola consulta para saber el estado de los recibos/despidos visibles en
 # una página. `tipo` es referencia_tipo ('RECIBO' o 'DESPIDO').
-correosPorReferencia: |
+emailsPorReferencia: |
   SELECT id, tipo, referencia_tipo, referencia_id, estado, destinatario,
          asunto, intentos, ultimo_error, enviado_en
-    FROM notificacion_correo
+    FROM notificacion_email
    WHERE referencia_tipo = $1
      AND referencia_id = ANY($2::uuid[])
    ORDER BY creado_en DESC
 
-reintentarCorreosPorIds: |
-  UPDATE notificacion_correo
+reintentarEmailsPorIds: |
+  UPDATE notificacion_email
      SET estado = 'PENDIENTE',
          intentos = 0,
          ultimo_error = NULL,
@@ -1184,9 +1184,9 @@ reintentarCorreosPorIds: |
      AND estado = 'FALLIDO'
   RETURNING id
 
-findCorreoPorIdDetalle: |
+findEmailPorIdDetalle: |
   SELECT id, tipo, destinatario, asunto, cuerpo, estado, intentos,
          ultimo_error, proveedor, referencia_tipo, referencia_id,
          periodo_id, persona_id, creado_en, enviado_en
-    FROM notificacion_correo
+    FROM notificacion_email
    WHERE id = $1

@@ -1,8 +1,8 @@
-import { cuerpoHtml } from "./NotificacionService.js";
+import { cuerpoHtml } from "./NotificationService.js";
 
 // Los parámetros del worker se leen del entorno para que el arranque respete
 // .env sin reedear el código. El proveedor `falso` (marcaba ENVIADO sin
-// entregar) se eliminó: un correo marcado como enviado debe haberse entregado.
+// entregar) se eliminó: un email marcado como enviado debe haberse entregado.
 export const REINTENTOS_MAX = Number(process.env.CORREO_MAX_INTENTOS || 5);
 export const INTERVALO_BUCLE_MS = Number(process.env.CORREO_INTERVALO_MS || 10_000);
 
@@ -78,22 +78,22 @@ export const configuracionSmtp = (entorno = process.env) => {
   };
 };
 
-const nombreAdjunto = (correo) => correo.adjunto_nombre || "adjunto.pdf";
+const nombreAdjunto = (email) => email.adjunto_nombre || "adjunto.pdf";
 
-export const mensajeHttp = (correo, remitente, nombreRemitente) => ({
+export const mensajeHttp = (email, remitente, nombreRemitente) => ({
   from: nombreRemitente
     ? { name: nombreRemitente, address: remitente }
     : remitente,
-  to: correo.destinatario,
-  subject: correo.asunto,
-  text: correo.texto ?? correo.cuerpo,
-  html: correo.html ?? cuerpoHtml(correo.texto ?? correo.cuerpo, correo.asunto),
-  ...(correo.adjunto
+  to: email.destinatario,
+  subject: email.asunto,
+  text: email.texto ?? email.cuerpo,
+  html: email.html ?? cuerpoHtml(email.texto ?? email.cuerpo, email.asunto),
+  ...(email.adjunto
     ? {
         attachments: [
           {
-            filename: nombreAdjunto(correo),
-            content: Buffer.from(correo.adjunto).toString("base64"),
+            filename: nombreAdjunto(email),
+            content: Buffer.from(email.adjunto).toString("base64"),
             encoding: "base64",
           },
         ],
@@ -101,20 +101,20 @@ export const mensajeHttp = (correo, remitente, nombreRemitente) => ({
     : {}),
 });
 
-export const mensajeSmtp = (correo, remitente, nombreRemitente) => ({
+export const mensajeSmtp = (email, remitente, nombreRemitente) => ({
   from: nombreRemitente
     ? { name: nombreRemitente, address: remitente }
     : remitente,
-  to: correo.destinatario,
-  subject: correo.asunto,
-  text: correo.texto ?? correo.cuerpo,
-  html: correo.html ?? cuerpoHtml(correo.texto ?? correo.cuerpo, correo.asunto),
-  ...(correo.adjunto
+  to: email.destinatario,
+  subject: email.asunto,
+  text: email.texto ?? email.cuerpo,
+  html: email.html ?? cuerpoHtml(email.texto ?? email.cuerpo, email.asunto),
+  ...(email.adjunto
     ? {
         attachments: [
           {
-            filename: nombreAdjunto(correo),
-            content: Buffer.from(correo.adjunto),
+            filename: nombreAdjunto(email),
+            content: Buffer.from(email.adjunto),
           },
         ],
       }

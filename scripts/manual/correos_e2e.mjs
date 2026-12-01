@@ -1,5 +1,5 @@
 // Verificación de integración contra la base viva (solo lectura).
-//   node scripts/manual/correos_e2e.mjs
+//   node scripts/manual/emails_e2e.mjs
 // Comprueba que la 023 dejó columnas, índices, métodos, permisos y menú, y que
 // el BO responde por Security.executeMethod con un usuario real.
 import "dotenv/config";
@@ -25,7 +25,7 @@ await cliente.connect();
 try {
   const { rows: columnas } = await cliente.query(`
     SELECT column_name FROM information_schema.columns
-     WHERE table_name = 'notificacion_correo'
+     WHERE table_name = 'notificacion_email'
   `);
   const nombres = new Set(columnas.map((fila) => fila.column_name));
   for (const columna of [
@@ -40,11 +40,11 @@ try {
       FROM metodo m
       JOIN clase c ON c.id = m.clase_id
       JOIN subsistema s ON s.id = c.subsistema_id
-     WHERE s.nombre = 'Payroll' AND c.nombre = 'Correo'
+     WHERE s.nombre = 'Payroll' AND c.nombre = 'Email'
   `);
   const esperados = [
     "listar", "estado", "resumen", "procesar", "reenviar",
-    "plantillas", "vistaPrevia", "actualizarEmail", "enviarCorreoDespido",
+    "plantillas", "vistaPrevia", "actualizarEmail", "enviarEmailDespido",
   ];
   for (const nombre of esperados) {
     verificar(metodos.some((fila) => fila.nombre === nombre), `método ${nombre}`);
@@ -56,7 +56,7 @@ try {
       JOIN metodo m ON m.id = pm.metodo_id
       JOIN clase c ON c.id = m.clase_id
       JOIN subsistema s ON s.id = c.subsistema_id
-     WHERE s.nombre = 'Payroll' AND c.nombre = 'Correo'
+     WHERE s.nombre = 'Payroll' AND c.nombre = 'Email'
   `);
   verificar(permisos[0].total >= 9, `permisos de método (${permisos[0].total})`);
 
@@ -64,9 +64,9 @@ try {
     SELECT count(*)::int AS total
       FROM opcion o
       JOIN subsistema s ON s.id = o.subsistema_id
-     WHERE s.nombre = 'Payroll' AND o.nombre = 'Correos' AND o.activo
+     WHERE s.nombre = 'Payroll' AND o.nombre = 'Emails' AND o.activo
   `);
-  verificar(opciones[0].total === 1, "opción de menú Correos");
+  verificar(opciones[0].total === 1, "opción de menú Emails");
 
   await security.loadPermission();
   const { rows: usuarios } = await cliente.query(`
@@ -93,12 +93,12 @@ try {
     ["vistaPrevia", ["RECIBO_PAGO", { nombre: "Prueba" }]],
   ]) {
     const respuesta = await security.executeMethod(
-      { subsystem: "Payroll", class: "Correo", method: metodo, params },
+      { subsystem: "Payroll", class: "Email", method: metodo, params },
       req,
     );
     verificar(
       respuesta.status === 200,
-      `Payroll/Correo/${metodo} por /execute (${respuesta.status})`,
+      `Payroll/Email/${metodo} por /execute (${respuesta.status})`,
     );
   }
 

@@ -4,7 +4,7 @@ import bcrypt from "bcrypt";
 import { Recovery } from "../src/bo/Session/Recovery.js";
 import { queries } from "../src/bo/Session/loader.js";
 import { tokenService } from "../src/services/TokenService.js";
-import { ErrorNegocio } from "../src/errors/ErrorNegocio.js";
+import { BusinessError } from "../src/errors/BusinessError.js";
 import { Security } from "../src/security/Security.js";
 
 const USUARIO_ID = "99999999-9999-4999-8999-999999999999";
@@ -14,7 +14,7 @@ const CLAVE_NUEVA = "NuevaClave123";
 
 // Base falsa que conoce solo las consultas de la recuperación. No hay BD real.
 const crearDb = ({
-  correo = CORREO,
+  email = CORREO,
   activo = true,
   expiraEn = new Date(Date.now() + 30 * 60_000),
   usadoEn = null,
@@ -37,7 +37,7 @@ const crearDb = ({
     expira_en: expiraEn,
     usado_en: usadoEn,
     activo,
-    email: correo,
+    email: email,
   };
 
   const db = {
@@ -54,10 +54,10 @@ const crearDb = ({
         estado.intentos += 1;
         return { rows: [], rowCount: 1 };
       }
-      if (texto === queries.buscarUsuarioPorCorreo) {
+      if (texto === queries.buscarUsuarioPorEmail) {
         return {
-          rows: correo ? [{ id: USUARIO_ID, activo, email: correo }] : [],
-          rowCount: correo ? 1 : 0,
+          rows: email ? [{ id: USUARIO_ID, activo, email: email }] : [],
+          rowCount: email ? 1 : 0,
         };
       }
       if (texto === queries.invalidarRecuperacionesDeUsuario) {
@@ -112,12 +112,12 @@ const crearBo = (opciones = {}, inicial = {}) => {
   return { bo: new Recovery(db, req), db, req };
 };
 
-test("solicitar rechaza un correo inválido antes de tocar la BD", async () => {
+test("solicitar rechaza un email inválido antes de tocar la BD", async () => {
   const { bo, db } = crearBo();
 
-  for (const correo of ["", "sin-arroba", null, "a".repeat(121) + "@x.test"]) {
-    await assert.rejects(() => bo.solicitar(correo), (error) => {
-      assert.ok(error instanceof ErrorNegocio);
+  for (const email of ["", "sin-arroba", null, "a".repeat(121) + "@x.test"]) {
+    await assert.rejects(() => bo.solicitar(email), (error) => {
+      assert.ok(error instanceof BusinessError);
       assert.equal(error.status, 400);
       return true;
     });
@@ -134,20 +134,20 @@ test("solicitar cuenta existente guarda solo el hash y encola el enlace", async 
   assert.match(db.estado.tokenHash, /^[a-f0-9]{64}$/);
   assert.equal(db.estado.notificaciones.length, 1);
 
-  const correo = db.estado.notificaciones[0];
-  assert.equal(correo.tipo, "RECUPERACION_CLAVE");
-  assert.equal(correo.destinatario, CORREO);
-  assert.match(correo.cuerpo, /\/recuperar-clave\?token=/);
-  assert.match(correo.cuerpo, /vence en 30 minutos/);
+  const email = db.estado.notificaciones[0];
+  assert.equal(email.tipo, "RECUPERACION_CLAVE");
+  assert.equal(email.destinatario, CORREO);
+  assert.match(email.cuerpo, /\/recuperar-clave\?token=/);
+  assert.match(email.cuerpo, /vence en 30 minutos/);
 
   // El token viaja en el enlace, pero en la BD solo queda su hash.
-  const tokenDelEnlace = /token=([A-Za-z0-9_-]+)/.exec(correo.cuerpo)[1];
+  const tokenDelEnlace = /token=([A-Za-z0-9_-]+)/.exec(email.cuerpo)[1];
   assert.equal(db.estado.tokenHash, tokenService.hashToken(tokenDelEnlace));
   assert.notEqual(db.estado.tokenHash, tokenDelEnlace);
 });
 
 test("solicitar cuenta inexistente responde igual y no encola nada", async () => {
-  const { bo, db } = crearBo({ correo: null });
+  const { bo, db } = crearBo({ email: null });
 
   const resultado = await bo.solicitar("nadie@ejemplo.test");
 
@@ -206,7 +206,7 @@ test("restablecer valida token y clave antes de tocar la BD", async () => {
   assert.equal(db.llamadas.length, 0);
 });
 
-test("restablecer cambia la clave, revoca sesiones y avisa por correo", async () => {
+test("restablecer cambia la clave, revoca sesiones y avisa por email", async () => {
   const { bo, db, req } = crearBo({}, { res: { clearCookie: (...args) => req.cookies.push(args) } });
   req.cookies = [];
 

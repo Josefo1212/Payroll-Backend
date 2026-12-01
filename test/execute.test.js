@@ -145,11 +145,11 @@ test('"constructor" y "toString" responden 501', async () => {
   }
 });
 
-test("ErrorNegocio se traduce a su status", async () => {
+test("BusinessError se traduce a su status", async () => {
   const { seguridad } = await crearSecurity();
   const req = crearReq({ profiles: [1] });
 
-  // login con credenciales vacías lanza ErrorNegocio 400.
+  // login con credenciales vacías lanza BusinessError 400.
   const { status } = await seguridad.executeMethod(
     peticion({ subsystem: "Session", class: "Session", method: "login", params: ["", ""] }),
     req,

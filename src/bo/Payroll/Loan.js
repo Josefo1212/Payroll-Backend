@@ -1,5 +1,5 @@
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { payrollCalculator } from "../../services/PayrollCalculator.js";
 import { personaIdDeSesion } from "./_scope.js";
 
@@ -19,7 +19,7 @@ export class Loan {
 
   #validarFecha = (fecha, campo) => {
     if (typeof fecha !== "string" || !FECHA_VALIDA.test(fecha)) {
-      throw new ErrorNegocio(`${campo} debe tener formato YYYY-MM-DD.`, 400);
+      throw new BusinessError(`${campo} debe tener formato YYYY-MM-DD.`, 400);
     }
   };
 
@@ -32,7 +32,7 @@ export class Loan {
     } else if (frecuencia === "MENSUAL") {
       base.setUTCMonth(base.getUTCMonth() + numeroCuota);
     } else {
-      throw new ErrorNegocio(`Frecuencia de pago desconocida: ${frecuencia}.`, 400);
+      throw new BusinessError(`Frecuencia de pago desconocida: ${frecuencia}.`, 400);
     }
     return formatearFecha(base);
   };
@@ -40,26 +40,26 @@ export class Loan {
   async crear(personaId, fechaOtorgamiento, montoTotal, nroCuotas, tasaInteres = 0) {
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof personaId !== "string" || personaId.trim() === "") {
-      throw new ErrorNegocio("persona_id es obligatorio.", 400);
+      throw new BusinessError("persona_id es obligatorio.", 400);
     }
     this.#validarFecha(fechaOtorgamiento, "fecha_otorgamiento");
 
     const monto = Number(montoTotal);
     if (!Number.isFinite(monto) || monto <= 0) {
-      throw new ErrorNegocio("monto_total debe ser un número mayor que cero.", 400);
+      throw new BusinessError("monto_total debe ser un número mayor que cero.", 400);
     }
 
     const cuotas = Number(nroCuotas);
     if (!Number.isInteger(cuotas) || cuotas <= 0 || cuotas > 120) {
-      throw new ErrorNegocio("nro_cuotas debe ser un entero entre 1 y 120.", 400);
+      throw new BusinessError("nro_cuotas debe ser un entero entre 1 y 120.", 400);
     }
 
     const tasa = Number(tasaInteres ?? 0);
     if (!Number.isFinite(tasa) || tasa < 0 || tasa > 1) {
-      throw new ErrorNegocio("tasa_interes se expresa como fracción (0.10 = 10%).", 400);
+      throw new BusinessError("tasa_interes se expresa como fracción (0.10 = 10%).", 400);
     }
 
     const { rows: contratos } = await this.#db.query(
@@ -68,7 +68,7 @@ export class Loan {
     );
     const contrato = contratos[0];
     if (!contrato) {
-      throw new ErrorNegocio("La persona no tiene un contrato vigente.", 404);
+      throw new BusinessError("La persona no tiene un contrato vigente.", 404);
     }
 
     const { cuotas: distribucion } = payrollCalculator.armarCuotas(monto, tasa, cuotas);
@@ -110,7 +110,7 @@ export class Loan {
 
   async listar(personaId) {
     if (typeof personaId !== "string" || personaId.trim() === "") {
-      throw new ErrorNegocio("persona_id es obligatorio.", 400);
+      throw new BusinessError("persona_id es obligatorio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findPrestamosPorPersona, [personaId]);
@@ -119,12 +119,12 @@ export class Loan {
 
   async saldos(prestamoId) {
     if (typeof prestamoId !== "string" || prestamoId.trim() === "") {
-      throw new ErrorNegocio("prestamo_id es obligatorio.", 400);
+      throw new BusinessError("prestamo_id es obligatorio.", 400);
     }
 
     const { rows: prestamos } = await this.#db.query(queries.findPrestamoById, [prestamoId]);
     if (!prestamos[0]) {
-      throw new ErrorNegocio("El préstamo no existe.", 404);
+      throw new BusinessError("El préstamo no existe.", 404);
     }
 
     const { rows } = await this.#db.query(queries.saldoPrestamo, [prestamoId]);
@@ -137,16 +137,16 @@ export class Loan {
 
   async anular(prestamoId) {
     if (typeof prestamoId !== "string" || prestamoId.trim() === "") {
-      throw new ErrorNegocio("prestamo_id es obligatorio.", 400);
+      throw new BusinessError("prestamo_id es obligatorio.", 400);
     }
 
     const { rows: prestamos } = await this.#db.query(queries.findPrestamoById, [prestamoId]);
     const prestamo = prestamos[0];
     if (!prestamo) {
-      throw new ErrorNegocio("El préstamo no existe.", 404);
+      throw new BusinessError("El préstamo no existe.", 404);
     }
     if (!["SOLICITADO", "ACTIVO"].includes(prestamo.estado)) {
-      throw new ErrorNegocio("Solo se pueden anular préstamos solicitados o activos.", 409);
+      throw new BusinessError("Solo se pueden anular préstamos solicitados o activos.", 409);
     }
 
     const { rows: descontadas } = await this.#db.query(
@@ -154,7 +154,7 @@ export class Loan {
       [prestamoId],
     );
     if (Number(descontadas[0].descontadas) > 0) {
-      throw new ErrorNegocio("No se puede anular un préstamo con cuotas ya descontadas.", 409);
+      throw new BusinessError("No se puede anular un préstamo con cuotas ya descontadas.", 409);
     }
 
     const { rows } = await this.#db.query(queries.anularPrestamo, [prestamoId]);
@@ -178,19 +178,19 @@ export class Loan {
   #gestionar = async (prestamoId, consulta, { requiereContratoVigente, bloqueaPropio }) => {
     const usuarioId = this.#req?.session?.userID;
     if (!usuarioId) {
-      throw new ErrorNegocio("Debes iniciar sesión.", 401);
+      throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof prestamoId !== "string" || prestamoId.trim() === "") {
-      throw new ErrorNegocio("prestamo_id es obligatorio.", 400);
+      throw new BusinessError("prestamo_id es obligatorio.", 400);
     }
 
     const { rows: prestamos } = await this.#db.query(queries.findPrestamoById, [prestamoId]);
     const prestamo = prestamos[0];
     if (!prestamo) {
-      throw new ErrorNegocio("El préstamo no existe.", 404);
+      throw new BusinessError("El préstamo no existe.", 404);
     }
     if (prestamo.estado !== "SOLICITADO") {
-      throw new ErrorNegocio("El préstamo no existe o ya fue gestionado.", 409);
+      throw new BusinessError("El préstamo no existe o ya fue gestionado.", 409);
     }
 
     if (requiereContratoVigente) {
@@ -199,20 +199,20 @@ export class Loan {
         [prestamo.persona_id],
       );
       if (!contratos[0]) {
-        throw new ErrorNegocio("La persona ya no tiene un contrato vigente.", 409);
+        throw new BusinessError("La persona ya no tiene un contrato vigente.", 409);
       }
     }
 
     if (bloqueaPropio) {
       const personaSesion = await personaIdDeSesion(this.#db, this.#req);
       if (personaSesion === prestamo.persona_id) {
-        throw new ErrorNegocio("No puedes aprobar tu propio préstamo.", 403);
+        throw new BusinessError("No puedes aprobar tu propio préstamo.", 403);
       }
     }
 
     const { rows } = await this.#db.query(consulta, [prestamoId, usuarioId]);
     if (!rows[0]) {
-      throw new ErrorNegocio("El préstamo no existe o ya fue gestionado.", 409);
+      throw new BusinessError("El préstamo no existe o ya fue gestionado.", 409);
     }
     return { id: rows[0].id, estado: rows[0].estado };
   };

@@ -1,8 +1,8 @@
 import Decimal from "decimal.js";
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 import { payrollCalculator } from "../../services/PayrollCalculator.js";
-import { aFechaISO } from "./_fechas.js";
+import { aFechaISO } from "./_dates.js";
 
 const MONEY = 2;
 const TASA = 4;
@@ -28,7 +28,7 @@ export class PayrollWriter {
       const { rows } = await db.query(queries.findConceptoByCodigo, [codigo]);
       const concepto = rows[0];
       if (!concepto) {
-        throw new ErrorNegocio(
+        throw new BusinessError(
           `Falta el concepto base "${codigo}". Corre la migración 004.`,
           500,
         );
@@ -59,7 +59,7 @@ export class PayrollWriter {
     const fin = aFechaISO(periodo.fecha_fin);
 
     if (contrato.monto_salario == null) {
-      throw new ErrorNegocio(
+      throw new BusinessError(
         `La persona ${contrato.primer_nombre} ${contrato.primer_apellido} no tiene salario vigente en el período.`,
         409,
       );
@@ -161,7 +161,7 @@ export class PayrollWriter {
     }
 
     const { rows: novedades } = await db.query(
-      queries.findNovedadesAprobadasPorPersona,
+      queries.findNoveltyesAprobadasPorPersona,
       [contrato.persona_id, periodo.id],
     );
 
@@ -399,7 +399,7 @@ export class PayrollWriter {
     cliente,
     { preNominaId, contrato, lineas, totales },
   ) => {
-    const { rows } = await cliente.query(queries.insertPreNominaRecibo, [
+    const { rows } = await cliente.query(queries.insertPrePayrollRecibo, [
       preNominaId,
       contrato.persona_id,
       contrato.contrato_id,
@@ -410,7 +410,7 @@ export class PayrollWriter {
     const recibo = rows[0];
 
     for (const linea of lineas) {
-      await cliente.query(queries.insertPreNominaDetalle, [
+      await cliente.query(queries.insertPrePayrollDetalle, [
         recibo.id,
         linea.conceptoId,
         linea.origen,

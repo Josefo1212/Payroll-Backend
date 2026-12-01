@@ -1,5 +1,5 @@
 // Las plantillas viven en el backend para que la vista previa del front y el
-// correo que se encola usen exactamente el mismo texto. Si el texto se armara
+// email que se encola usen exactamente el mismo texto. Si el texto se armara
 // en el navegador, el modal podría mostrar una cosa y el worker entregar otra.
 //
 // Los códigos de la BD (RENUNCIA, TRANSFERENCIA) y las fechas ISO no son
@@ -68,7 +68,7 @@ const limpiar = (valor, defecto = "") => {
   return texto || defecto;
 };
 
-// El front manda fechas ISO; la empresa opera en Venezuela y el correo se
+// El front manda fechas ISO; la empresa opera en Venezuela y el email se
 // lee en dd/mm/aaaa. No se usa toLocaleDateString para que el servidor no
 // cambie el formato según su zona horaria.
 const formatearFecha = (valor, defecto = "la fecha indicada") => {
@@ -91,7 +91,7 @@ export const metodoPagoLegible = (valor) =>
   METODOS_PAGO[String(valor ?? "").trim().toUpperCase()] ?? limpiar(valor, "el método registrado");
 
 // `titulo` ya viene de asuntoParte: escaparlo de nuevo mostraría entidades en
-// la cabecera HTML en vez del texto que se ve en el asunto del correo.
+// la cabecera HTML en vez del texto que se ve en el asunto del email.
 const htmlDesdeParrafos = (titulo, parrafos) => {
   const cuerpo = parrafos
     .filter(Boolean)
@@ -166,10 +166,10 @@ const CUERPOS = {
       "Recibimos una solicitud para restablecer tu contraseña.",
       `Abre este enlace: ${limite(datos.enlace, 500)}`,
       `El enlace vence en ${limite(datos.minutos, 10)} minutos y solo se puede usar una vez.`,
-      "Si no fuiste tú, ignora este correo.",
+      "Si no fuiste tú, ignora este email.",
     ]),
   // Los avisos colectivos no se ofrecen en la vista previa del centro de
-  // correos: se generan solos cuando se pide explícitamente el opt-in.
+  // emails: se generan solos cuando se pide explícitamente el opt-in.
   AVISO_DESPIDO: (datos) => {
     // `nombre` es quien recibe el aviso; `empleado` es quien se va. Mezclarlos
     // diría al equipo que el destinatario fue despedido.
@@ -219,7 +219,7 @@ const EJEMPLOS = {
   },
 };
 
-class PlantillaCorreoService {
+class PlantillaEmailService {
   listar = () => PLANTILLAS.map((plantilla) => ({ ...plantilla }));
 
   construir = (clave, datos = {}) => {
@@ -240,5 +240,5 @@ class PlantillaCorreoService {
   };
 }
 
-export const plantillaCorreoService = new PlantillaCorreoService();
-export { PlantillaCorreoService };
+export const plantillaEmailService = new PlantillaEmailService();
+export { PlantillaEmailService };

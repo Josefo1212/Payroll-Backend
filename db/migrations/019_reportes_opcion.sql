@@ -29,7 +29,7 @@ ON CONFLICT DO NOTHING;
 
 -- El seed de seguridad concede todas las opciones de Payroll a otros perfiles.
 -- Si se reejecuta, se revierte el acceso para que Reportes siga siendo solo
--- de RRHH y Superusuario, igual que Personas, Despidos y PreNomina.
+-- de RRHH y Superusuario, igual que Personas, Despidos y PrePayroll.
 DELETE FROM permiso_opcion po
 USING opcion o, perfil pf
 WHERE po.opcion_id = o.id

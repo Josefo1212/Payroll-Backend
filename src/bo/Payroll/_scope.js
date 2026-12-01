@@ -1,5 +1,5 @@
 import { queries } from "./loader.js";
-import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { BusinessError } from "../../errors/BusinessError.js";
 
 const PERFILES_GESTORES = new Set([
   "RRHH",
@@ -25,7 +25,7 @@ export const esSuperusuario = (req) => {
 export const usuarioIdDeSesion = (req) => {
   const usuarioId = req?.session?.userID;
   if (!usuarioId) {
-    throw new ErrorNegocio("Debes iniciar sesión.", 401);
+    throw new BusinessError("Debes iniciar sesión.", 401);
   }
   return usuarioId;
 };
@@ -35,7 +35,7 @@ export const personaIdDeSesion = async (db, req) => {
   const { rows } = await db.query(queries.findPersonaByUsuario, [usuarioId]);
   const personaId = rows[0]?.persona_id;
   if (!personaId) {
-    throw new ErrorNegocio("El usuario no tiene una persona asociada.", 403);
+    throw new BusinessError("El usuario no tiene una persona asociada.", 403);
   }
   return personaId;
 };
