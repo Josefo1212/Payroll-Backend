@@ -1,7 +1,7 @@
 import { queries } from "./loader.js";
 import { BusinessError } from "../../errors/BusinessError.js";
-import { esGestorNomina, personaIdDeSesion } from "./_scope.js";
-import { reciboPdfService } from "../../services/ReceiptPdfService.js";
+import { esGestorPayroll, personaIdDeSesion } from "./_scope.js";
+import { receiptPdfService } from "../../services/ReceiptPdfService.js";
 
 export class Receipt {
   #db;
@@ -68,7 +68,7 @@ export class Receipt {
   async generarPdf(reciboId) {
     const recibo = await this.#exigirRecibo(reciboId);
 
-    if (!esGestorNomina(this.#req)) {
+    if (!esGestorPayroll(this.#req)) {
       const personaId = await personaIdDeSesion(this.#db, this.#req);
       if (recibo.persona_id !== personaId) {
         throw new BusinessError("No autorizado para ver este recibo.", 403);
@@ -78,10 +78,10 @@ export class Receipt {
     const { rows: detalle } = await this.#db.query(queries.findDetallePorRecibo, [
       recibo.id,
     ]);
-    const contenido = await reciboPdfService.generar(recibo, detalle);
+    const contenido = await receiptPdfService.generar(recibo, detalle);
 
     return {
-      nombreArchivo: reciboPdfService.nombreArchivo(recibo),
+      nombreArchivo: receiptPdfService.nombreArchivo(recibo),
       mimeType: "application/pdf",
       tamanioBytes: contenido.length,
       contenidoBase64: contenido.toString("base64"),

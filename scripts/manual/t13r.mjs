@@ -7,7 +7,7 @@ const CED = "T13-001";
 const USER = "t13_001";
 
 await security.loadPermission();
-await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
+await db.query("DELETE FROM user WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 
 const reg = await security.executeMethod(
@@ -21,10 +21,10 @@ const reg = await security.executeMethod(
 );
 console.log("reg", reg.status);
 
-const u = (await db.query("SELECT id, intentos_fallidos, bloqueado_hasta FROM usuario WHERE username = $1", [USER])).rows[0];
+const u = (await db.query("SELECT id, intentos_fallidos, bloqueado_hasta FROM user WHERE username = $1", [USER])).rows[0];
 console.log("u", u);
 
-await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
+await db.query("DELETE FROM user WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 await db.pool.end();
 process.exit(0);

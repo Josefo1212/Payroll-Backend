@@ -91,8 +91,8 @@ export class Period {
   }
 
   async procesar(periodoId) {
-    const usuarioId = this.#req?.session?.userID;
-    if (!usuarioId) {
+    const userId = this.#req?.session?.userID;
+    if (!userId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     await this.#exigirPeriodo(periodoId);
@@ -162,7 +162,7 @@ export class Period {
       const { rows: actualizado } = await cliente.query(queries.updatePeriodoEstado, [
         periodo.id,
         "PROCESADO",
-        usuarioId,
+        userId,
         new Date(),
       ]);
 
@@ -176,15 +176,15 @@ export class Period {
     metodoPago,
     referenciaPago = null,
     cuentaBancariaId = null,
-    opciones = {},
+    options = {},
   ) {
-    const enviarEmails = opciones?.enviarEmails !== false;
+    const enviarEmails = options?.enviarEmails !== false;
     // Pagar la nómina no publica el total ni la lista de pagos a toda la
     // plantilla: el aviso colectivo solo se encola si se pide explícitamente.
     const enviarAvisoColectivo =
-      enviarEmails && opciones?.enviarAvisoColectivo === true;
-    const usuarioId = this.#req?.session?.userID;
-    if (!usuarioId) {
+      enviarEmails && options?.enviarAvisoColectivo === true;
+    const userId = this.#req?.session?.userID;
+    if (!userId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     const periodo = await this.#exigirPeriodo(periodoId);
@@ -215,12 +215,12 @@ export class Period {
         metodoPago,
         cuentaBancariaId,
         referenciaLimpia,
-        usuarioId,
+        userId,
       ]);
       const { rows: actualizado } = await cliente.query(queries.updatePeriodoEstado, [
         periodo.id,
         "PAGADO",
-        usuarioId,
+        userId,
         new Date(),
       ]);
 
@@ -268,7 +268,7 @@ export class Period {
           referenciaId: recibo.id,
           periodoId: periodo.id,
           personaId: recibo.persona_id,
-          creadoPor: usuarioId,
+          creadoPor: userId,
         });
         if (encolado) {
           encolados += 1;
@@ -295,7 +295,7 @@ export class Period {
             referenciaTipo: "PERIODO",
             referenciaId: periodo.id,
             periodoId: periodo.id,
-            creadoPor: usuarioId,
+            creadoPor: userId,
             construirMensaje: (destinatario) =>
               plantillaEmailService.construir("AVISO_PAGO", {
                 ...datosAviso,
@@ -358,8 +358,8 @@ export class Period {
     // Se agregan en camelCase para el front; el resto de la fila queda igual.
     return rows.map((fila) => ({
       ...fila,
-      preNominaId: fila.pre_nomina_id ?? null,
-      preNominaVersion: fila.pre_nomina_version ?? null,
+      prePayrollId: fila.pre_payroll_id ?? null,
+      prePayrollVersion: fila.pre_payroll_version ?? null,
     }));
   }
 
@@ -368,10 +368,10 @@ export class Period {
     const { rows: recibos } = await this.#db.query(queries.findRecibosPorPeriodo, [
       periodo.id,
     ]);
-    const preNomina = periodo.pre_nomina_id
-      ? { id: periodo.pre_nomina_id, version: periodo.pre_nomina_version }
+    const prePayroll = periodo.pre_payroll_id
+      ? { id: periodo.pre_payroll_id, version: periodo.pre_payroll_version }
       : null;
-    return { periodo, recibos, preNomina };
+    return { periodo, recibos, prePayroll };
   }
 
   // Totales de un período ya generado. El aporte patronal se calcula desde
@@ -399,8 +399,8 @@ export class Period {
     return {
       periodo: {
         ...periodo,
-        preNominaId: periodo.pre_nomina_id ?? null,
-        preNominaVersion: periodo.pre_nomina_version ?? null,
+        prePayrollId: periodo.pre_payroll_id ?? null,
+        prePayrollVersion: periodo.pre_payroll_version ?? null,
       },
       totales: {
         personas: Number(fila.personas ?? 0),
@@ -429,8 +429,8 @@ export class Period {
         total_neto: monto(fila.total_neto),
         total_aporte_patronal: monto(aportePatronal),
         costo_total: monto(asignaciones.plus(aportePatronal)),
-        preNominaId: fila.pre_nomina_id ?? null,
-        preNominaVersion: fila.pre_nomina_version ?? null,
+        prePayrollId: fila.pre_payroll_id ?? null,
+        prePayrollVersion: fila.pre_payroll_version ?? null,
       };
     });
   }

@@ -33,7 +33,7 @@ export class PostgresSessionStore extends session.Store {
   get = (sid, callback) => {
     this.#pool
       .query(
-        "SELECT sess FROM sesion WHERE sid = $1 AND expira_en > now()",
+        "SELECT sess FROM session WHERE sid = $1 AND expira_en > now()",
         [sid],
       )
       .then(({ rows }) => callback(null, rows[0]?.sess ?? null))
@@ -44,7 +44,7 @@ export class PostgresSessionStore extends session.Store {
     const expira = new Date(Date.now() + this.#ttlMs);
     this.#pool
       .query(
-        `INSERT INTO sesion (sid, sess, expira_en)
+        `INSERT INTO session (sid, sess, expira_en)
          VALUES ($1, $2::jsonb, $3)
          ON CONFLICT (sid) DO UPDATE
             SET sess = EXCLUDED.sess,
@@ -57,7 +57,7 @@ export class PostgresSessionStore extends session.Store {
 
   destroy = (sid, callback = () => {}) => {
     this.#pool
-      .query("DELETE FROM sesion WHERE sid = $1", [sid])
+      .query("DELETE FROM session WHERE sid = $1", [sid])
       .then(() => callback(null))
       .catch((error) => this.#fallar("destroy", error, callback));
   };
@@ -67,17 +67,17 @@ export class PostgresSessionStore extends session.Store {
   touch = (sid, _sess, callback = () => {}) => {
     const expira = new Date(Date.now() + this.#ttlMs);
     this.#pool
-      .query("UPDATE sesion SET expira_en = $2 WHERE sid = $1", [sid, expira])
+      .query("UPDATE session SET expira_en = $2 WHERE sid = $1", [sid, expira])
       .then(() => callback(null))
       .catch((error) => this.#fallar("touch", error, callback));
   };
 
   borrarVencidas = async () => {
     try {
-      await this.#pool.query("DELETE FROM sesion WHERE expira_en <= now()");
+      await this.#pool.query("DELETE FROM session WHERE expira_en <= now()");
     } catch (error) {
       console.error(
-        "SessionStore: fallo el barrido de sesiones vencidas:",
+        "SessionStore: fallo el barrido de sessiones vencidas:",
         datosSegurosDeError(error),
       );
     }

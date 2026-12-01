@@ -73,7 +73,7 @@ export const cuerpoHtml = (cuerpo, asunto = "") => {
 };
 
 class NotificationService {
-  encolar = async (cliente, datos, preparar = null, opciones = {}) => {
+  encolar = async (cliente, datos, preparar = null, options = {}) => {
     const destinatario = normalizarEmail(datos.destinatario);
     if (!esEmailValido(destinatario)) {
       return false;
@@ -101,7 +101,7 @@ class NotificationService {
       // `devolverId` lo usan los BO que necesitan la referencia de la fila
       // (por ejemplo el resultado del despido). El resto sigue recibiendo
       // un booleano, que es lo que comprueban las pruebas existentes.
-      if (opciones.devolverId) {
+      if (options.devolverId) {
         return rows?.[0]?.id ?? true;
       }
       return Boolean(rows?.[0]?.id ?? rows?.length);

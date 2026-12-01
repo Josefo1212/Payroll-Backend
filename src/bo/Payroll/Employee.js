@@ -2,7 +2,7 @@ import { queries } from "./loader.js";
 import { queries as sessionQueries } from "../Session/loader.js";
 import { BusinessError } from "../../errors/BusinessError.js";
 import { textoService } from "../../services/TextService.js";
-import { usuarioIdDeSesion } from "./_scope.js";
+import { userIdDeSesion } from "./_scope.js";
 import { aFechaISO, esFechaISOValida } from "./_dates.js";
 import {
   destinatariosUnicos,
@@ -66,14 +66,14 @@ export class Employee {
     }
     const { rows } = await this.#db.query(queries.listarPersonasRegistro, [filtro]);
     return rows.map((fila) =>
-      normalizarFechas(fila, ["fecha_inicio", "fecha_fin", "fecha_despido"]),
+      normalizarFechas(fila, ["fecha_inicio", "fecha_fin", "fecha_termination"]),
     );
   }
 
   async ver(personaId) {
     const id = this.#exigirPersonaId(personaId);
     const persona = await this.#exigirPersona(id);
-    const [contratos, despidos] = await Promise.all([
+    const [contratos, terminations] = await Promise.all([
       this.#db.query(queries.findContratosDePersona, [id]),
       this.#db.query(queries.findDespidosDePersona, [id]),
     ]);
@@ -82,8 +82,8 @@ export class Employee {
       contratos: contratos.rows.map((fila) =>
         normalizarFechas(fila, ["fecha_inicio", "fecha_fin"]),
       ),
-      despidos: despidos.rows.map((fila) =>
-        normalizarFechas(fila, ["fecha_despido"]),
+      terminations: terminations.rows.map((fila) =>
+        normalizarFechas(fila, ["fecha_termination"]),
       ),
     };
   }
@@ -91,7 +91,7 @@ export class Employee {
   async listarDespidos() {
     const { rows } = await this.#db.query(queries.listarDespidosRegistro);
     return rows.map((fila) =>
-      normalizarFechas(fila, ["fecha_despido", "contrato_inicio", "contrato_fin"]),
+      normalizarFechas(fila, ["fecha_termination", "contrato_inicio", "contrato_fin"]),
     );
   }
 
@@ -105,18 +105,18 @@ export class Employee {
     motivo,
     fecha,
     descripcion = null,
-    opciones = {},
+    options = {},
   ) {
     const id = this.#exigirPersonaId(personaId);
-    const enviarEmail = opciones?.enviarEmail !== false;
+    const enviarEmail = options?.enviarEmail !== false;
     // El aviso al resto del personal es opt-in: despedir a alguien no
     // autoriza a divulgarlo a los demás empleados por defecto.
     const enviarAvisoColectivo =
-      enviarEmail && opciones?.enviarAvisoColectivo === true;
+      enviarEmail && options?.enviarAvisoColectivo === true;
     const emailDestino =
-      opciones?.emailDestino == null || opciones.emailDestino === ""
+      options?.emailDestino == null || options.emailDestino === ""
         ? null
-        : validarEmail(opciones.emailDestino);
+        : validarEmail(options.emailDestino);
 
     const motivos = await this.listarMotivos();
     if (!motivos.includes(motivo)) {
@@ -132,10 +132,10 @@ export class Employee {
       );
     }
     if (fecha > aFechaISO(new Date())) {
-      throw new BusinessError("La fecha del despido no puede ser futura.", 400);
+      throw new BusinessError("La fecha del termination no puede ser futura.", 400);
     }
     const nota = textoService.opcional(descripcion, "descripcion", 250);
-    const registradoPor = usuarioIdDeSesion(this.#req);
+    const registradoPor = userIdDeSesion(this.#req);
 
     return this.#db.transaction(async (cliente) => {
       // Orden de bloqueo fijo: persona y después contrato, para no
@@ -194,7 +194,7 @@ export class Employee {
       const inicioContrato = aFechaISO(contrato.fecha_inicio);
       if (inicioContrato && fecha < inicioContrato) {
         throw new BusinessError(
-          "La fecha del despido no puede ser anterior al inicio del contrato.",
+          "La fecha del termination no puede ser anterior al inicio del contrato.",
           400,
         );
       }
@@ -205,7 +205,7 @@ export class Employee {
       );
       if (existentes[0]) {
         throw new BusinessError(
-          "El contrato ya tiene un despido registrado.",
+          "El contrato ya tiene un termination registrado.",
           409,
         );
       }
@@ -224,31 +224,31 @@ export class Employee {
         [contrato.id, fecha],
       );
       await cliente.query(queries.inactivarPersona, [id]);
-      const { rows: usuarios } = await cliente.query(
+      const { rows: users } = await cliente.query(
         queries.desactivarUsuarioDePersona,
         [id],
       );
-      const usuario = usuarios[0];
+      const user = users[0];
 
       let tokensRevocados = 0;
-      let sesionesCerradas = 0;
-      if (usuario) {
+      let sessionesCerradas = 0;
+      if (user) {
         const tokens = await cliente.query(sessionQueries.revokeAllUserTokens, [
-          usuario.id,
+          user.id,
         ]);
         tokensRevocados = tokens.rowCount ?? 0;
 
-        const sesiones = await cliente.query(
+        const sessiones = await cliente.query(
           sessionQueries.borrarSesionesDeUsuario,
-          [usuario.id],
+          [user.id],
         );
-        sesionesCerradas = sesiones.rowCount ?? 0;
+        sessionesCerradas = sessiones.rowCount ?? 0;
       }
 
       const nombre = [persona.primer_nombre, persona.primer_apellido]
         .filter(Boolean)
         .join(" ");
-      const despidoId = insertados[0].id;
+      const terminationId = insertados[0].id;
       let destinatario = null;
       try {
         destinatario = validarEmail(persona.email, { opcional: true });
@@ -274,7 +274,7 @@ export class Employee {
             asunto: mensaje.asunto,
             cuerpo: mensaje.texto,
             referenciaTipo: "DESPIDO",
-            referenciaId: despidoId,
+            referenciaId: terminationId,
             personaId: id,
             creadoPor: registradoPor,
           },
@@ -306,7 +306,7 @@ export class Employee {
             destinatarios,
             tipo: "DESPIDO",
             referenciaTipo: "DESPIDO_AVISO",
-            referenciaId: despidoId,
+            referenciaId: terminationId,
             creadoPor: registradoPor,
             construirMensaje: (destinatario) =>
               plantillaEmailService.construir("AVISO_DESPIDO", {
@@ -321,7 +321,7 @@ export class Employee {
         } catch (error) {
           // El despido ya quedó registrado: un problema del aviso colectivo
           // no debe dejar la baja a medias ni revertir el email individual.
-          console.error("No se pudo preparar el aviso colectivo de despido:", {
+          console.error("No se pudo preparar el aviso colectivo de termination:", {
             motivo: error?.message ?? error,
           });
         }
@@ -335,17 +335,17 @@ export class Employee {
 
       return {
         avisoColectivo,
-        despido: normalizarFechas(insertados[0], ["fecha_despido"]),
+        termination: normalizarFechas(insertados[0], ["fecha_termination"]),
         contrato: normalizarFechas(contratoFinal[0], ["fecha_fin"]),
-        usuarioDesactivado: Boolean(usuario),
-        sesionesCerradas,
+        userDesactivado: Boolean(user),
+        sessionesCerradas,
         tokensRevocados,
         emailEncolado,
         email: {
           estado: estadoEmail,
           destinatario: enviarEmail ? destinatario : null,
           notificacionId: emailEncolado && typeof notificacionId === "string" ? notificacionId : null,
-          despidoId,
+          terminationId,
         },
       };
     });
@@ -357,7 +357,7 @@ export class Employee {
     return new Email(this.#db, this.#req).actualizarEmail(personaId, email);
   }
 
-  async enviarEmailDespido(despidoId) {
-    return new Email(this.#db, this.#req).enviarEmailDespido(despidoId);
+  async enviarEmailDespido(terminationId) {
+    return new Email(this.#db, this.#req).enviarEmailDespido(terminationId);
   }
 }

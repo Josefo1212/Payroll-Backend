@@ -9,7 +9,7 @@ const USER = "t13_001";
 const PASS = "clave123";
 
 await security.loadPermission();
-await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
+await db.query("DELETE FROM user WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 
 const req = crearReq();
@@ -23,7 +23,7 @@ console.log("reg", 200);
 
 const login = (clave) => security.executeMethod(sobre("Sesion", "login", [USER, clave]), req);
 const estado = async () =>
-  (await db.query("SELECT intentos_fallidos, bloqueado_hasta FROM usuario WHERE username = $1", [USER])).rows[0];
+  (await db.query("SELECT intentos_fallidos, bloqueado_hasta FROM user WHERE username = $1", [USER])).rows[0];
 
 console.log("u1", await estado());
 
@@ -39,12 +39,12 @@ console.log("u3", Boolean((await estado()).bloqueado_hasta));
 const bloqueada = await login(PASS);
 console.log("e2", bloqueada.status);
 
-await db.query("UPDATE usuario SET bloqueado_hasta = NOW() - interval '1 minute', intentos_fallidos = 5 WHERE username = $1", [USER]);
+await db.query("UPDATE user SET bloqueado_hasta = NOW() - interval '1 minute', intentos_fallidos = 5 WHERE username = $1", [USER]);
 const ok = await login(PASS);
 console.log("ok", ok.status === 200);
 console.log("u4", await estado());
 
-await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
+await db.query("DELETE FROM user WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 await db.pool.end();
 process.exit(0);

@@ -162,7 +162,7 @@ const CUERPOS = {
   },
   RECUPERACION: (datos) =>
     armar("Restablece tu contraseña — Onyx Nómina", [
-      `Hola ${limite(limpiar(datos.nombre, "usuario"), 120)}:`,
+      `Hola ${limite(limpiar(datos.nombre, "user"), 120)}:`,
       "Recibimos una solicitud para restablecer tu contraseña.",
       `Abre este enlace: ${limite(datos.enlace, 500)}`,
       `El enlace vence en ${limite(datos.minutos, 10)} minutos y solo se puede usar una vez.`,

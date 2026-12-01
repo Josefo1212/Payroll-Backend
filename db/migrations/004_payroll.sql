@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS registro_horas (
   horas_normales  decimal(5,2) NOT NULL DEFAULT 0,
   horas_extra     decimal(5,2) NOT NULL DEFAULT 0,
   observacion     varchar(200),
-  registrado_por  uuid NOT NULL REFERENCES usuario(id),
+  registrado_por  uuid NOT NULL REFERENCES user(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (persona_id, fecha),
   CONSTRAINT chk_registro_horas_no_negativas CHECK (horas_normales >= 0 AND horas_extra >= 0),
@@ -25,11 +25,11 @@ CREATE TABLE IF NOT EXISTS registro_horas (
 CREATE INDEX IF NOT EXISTS idx_registro_horas_persona_fecha ON registro_horas (persona_id, fecha);
 
 -- ----------------------------------------------------------
--- 2. Tarifa base sugerida por cargo (el valor real vive en contrato_salario)
+-- 2. Tarifa base sugerida por position (el valor real vive en contrato_salario)
 -- ----------------------------------------------------------
-ALTER TABLE cargo ADD COLUMN IF NOT EXISTS valor_hora_base decimal(12,2);
-ALTER TABLE cargo DROP CONSTRAINT IF EXISTS chk_cargo_valor_hora_base;
-ALTER TABLE cargo ADD CONSTRAINT chk_cargo_valor_hora_base
+ALTER TABLE position ADD COLUMN IF NOT EXISTS valor_hora_base decimal(12,2);
+ALTER TABLE position DROP CONSTRAINT IF EXISTS chk_position_valor_hora_base;
+ALTER TABLE position ADD CONSTRAINT chk_position_valor_hora_base
   CHECK (valor_hora_base IS NULL OR valor_hora_base >= 0);
 
 -- ----------------------------------------------------------
@@ -96,7 +96,7 @@ INSERT INTO clase (subsistema_id, nombre, descripcion)
 SELECT s.id, c.nombre, c.descripcion
 FROM subsistema s
 CROSS JOIN (VALUES
-  ('Cargo',       'Tarifas sugeridas por cargo'),
+  ('Cargo',       'Tarifas sugeridas por position'),
   ('Hours',       'Registro de horas trabajadas'),
   ('Concept',     'Conceptos y asignaciones recurrentes'),
   ('Novelty',     'Noveltyes puntuales del período'),
@@ -113,26 +113,26 @@ SELECT c.id, m.nombre, m.descripcion
 FROM clase c
 JOIN subsistema s ON s.id = c.subsistema_id AND s.nombre = 'Payroll'
 JOIN (VALUES
-  ('Cargo',   'actualizarValorHora', 'Asigna la tarifa hora base de un cargo'),
-  ('Cargo',   'listarCargosTarifa',  'Lista cargos activos con su tarifa base'),
+  ('Cargo',   'actualizarValorHora', 'Asigna la tarifa hora base de un position'),
+  ('Cargo',   'listarCargosTarifa',  'Lista positions activos con su tarifa base'),
   ('Hours',   'registrar',           'Registra horas normales y extra de un día'),
   ('Hours',   'listarPorPersona',    'Lista las horas de una persona en un rango'),
   ('Hours',   'listarPorPeriodo',    'Lista las horas de un período'),
-  ('Hours',   'misHoras',            'Devuelve las horas del usuario autenticado'),
+  ('Hours',   'misHoras',            'Devuelve las horas del user autenticado'),
   ('Hours',   'eliminar',            'Elimina un registro de horas en período borrador'),
   ('Concept', 'listar',              'Lista los conceptos activos'),
   ('Concept', 'asignarRecurrente',   'Asigna un concepto recurrente a una persona'),
   ('Concept', 'quitarRecurrente',    'Cierra la vigencia de un concepto recurrente'),
   ('Concept', 'listarRecurrentes',   'Lista los conceptos recurrentes de una persona'),
-  ('Novelty', 'registrar',           'Registra una novedad puntual'),
-  ('Novelty', 'aprobar',             'Aprueba una novedad pendiente'),
-  ('Novelty', 'rechazar',            'Rechaza una novedad pendiente'),
-  ('Novelty', 'listarPorPeriodo',    'Lista las novedades de un período'),
+  ('Novelty', 'registrar',           'Registra una novelty puntual'),
+  ('Novelty', 'aprobar',             'Aprueba una novelty pendiente'),
+  ('Novelty', 'rechazar',            'Rechaza una novelty pendiente'),
+  ('Novelty', 'listarPorPeriodo',    'Lista las novelties de un período'),
   ('Loan',    'crear',               'Crea un préstamo y sus cuotas'),
   ('Loan',    'listar',              'Lista los préstamos de una persona'),
   ('Loan',    'saldos',              'Calcula el saldo pendiente de un préstamo'),
   ('Loan',    'anular',              'Anula un préstamo sin cuotas descontadas'),
-  ('Loan',    'misPrestamos',        'Devuelve los préstamos del usuario autenticado'),
+  ('Loan',    'misPrestamos',        'Devuelve los préstamos del user autenticado'),
   ('Period',  'crear',               'Crea un período de nómina en borrador'),
   ('Period',  'procesar',            'Calcula y genera los recibos del período'),
   ('Period',  'pagar',               'Marca los recibos y el período como pagados'),
@@ -141,7 +141,7 @@ JOIN (VALUES
   ('Period',  'ver',                 'Devuelve un período con sus recibos'),
   ('Receipt', 'ver',                 'Devuelve un recibo con su desglose'),
   ('Receipt', 'listarPorPeriodo',    'Lista los recibos de un período'),
-  ('Receipt', 'misRecibos',          'Lista los recibos del usuario autenticado'),
+  ('Receipt', 'misRecibos',          'Lista los recibos del user autenticado'),
   ('Receipt', 'miDesglose',          'Devuelve el desglose de un recibo propio'),
   ('Affiliation', 'registrar',       'Registra la afiliación de una persona a un aporte de ley'),
   ('Affiliation', 'listar',          'Lista las afiliaciones de ley de una persona'),
@@ -153,14 +153,14 @@ ON CONFLICT (clase_id, nombre) DO NOTHING;
 -- ----------------------------------------------------------
 -- 6. Permisos de método
 -- ----------------------------------------------------------
--- RRHH (y GerenteRRHH por compatibilidad), Administrador y Superusuario:
+-- RRHH (y GerenteRRHH por compatibilidad), Administrador y Superuser:
 -- todos los métodos de Payroll.
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
 JOIN clase c ON c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Payroll')
 JOIN metodo m ON m.clase_id = c.id
-WHERE pf.nombre_perfil IN ('RRHH', 'GerenteRRHH', 'Administrador', 'Superusuario')
+WHERE pf.nombre_perfil IN ('RRHH', 'GerenteRRHH', 'Administrador', 'Superuser')
 ON CONFLICT DO NOTHING;
 
 -- Empleado: solo lectura de lo propio.
@@ -185,7 +185,7 @@ CROSS JOIN (VALUES
   ('Noveltyes',   'Noveltyes puntuales',           3),
   ('Prestamos',   'Gestión de préstamos',          4),
   ('Conceptos',   'Conceptos y recurrentes',       5),
-  ('Cargos',      'Tarifas por cargo',             6),
+  ('Cargos',      'Tarifas por position',             6),
   ('Afiliaciones','Afiliaciones a aportes de ley', 7),
   ('MisRecibos',  'Recibos del empleado',          8)
 ) AS o(nombre, descripcion, orden)
@@ -197,7 +197,7 @@ SELECT pf.id, o.id
 FROM perfil pf
 JOIN opcion o
   ON o.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Payroll')
-WHERE pf.nombre_perfil IN ('RRHH', 'GerenteRRHH', 'Administrador', 'Superusuario')
+WHERE pf.nombre_perfil IN ('RRHH', 'GerenteRRHH', 'Administrador', 'Superuser')
   AND o.nombre <> 'MisRecibos'
 ON CONFLICT DO NOTHING;
 

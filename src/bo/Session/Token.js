@@ -42,18 +42,18 @@ export class Token {
       throw new BusinessError(MENSAJE, 401);
     }
 
-    const { rows: usuarioActivo } = await this.#db.query(queries.findUserActiveById, [
-      fila.usuario_id,
+    const { rows: userActivo } = await this.#db.query(queries.findUserActiveById, [
+      fila.user_id,
     ]);
-    if (!usuarioActivo[0]?.activo) {
+    if (!userActivo[0]?.activo) {
       await this.#db.query(queries.revokeFamily, [fila.familia_id]);
       throw new BusinessError(MENSAJE, 401);
     }
 
-    const { rows: perfiles } = await this.#db.query(queries.findProfilesByUserId, [
-      fila.usuario_id,
+    const { rows: profiles } = await this.#db.query(queries.findProfilesByUserId, [
+      fila.user_id,
     ]);
-    if (perfiles.length === 0) {
+    if (profiles.length === 0) {
       await this.#db.query(queries.revokeFamily, [fila.familia_id]);
       throw new BusinessError(MENSAJE, 401);
     }
@@ -78,7 +78,7 @@ export class Token {
       }
 
       const { rows: creada } = await cliente.query(queries.insertRefreshToken, [
-        fila.usuario_id,
+        fila.user_id,
         fila.familia_id,
         hashNuevo,
         expira,
@@ -90,20 +90,20 @@ export class Token {
       return id;
     });
 
-    const detalle = perfiles.map((p) => ({ id: p.perfil_id, nombre: p.nombre_perfil }));
+    const detalle = profiles.map((p) => ({ id: p.perfil_id, nombre: p.nombre_perfil }));
     const access = await tokenService.firmarAccess({
-      userID: fila.usuario_id,
+      userID: fila.user_id,
       userName: this.#req?.session?.userName ?? null,
-      perfiles: detalle.map(({ id }) => id),
+      profiles: detalle.map(({ id }) => id),
     });
 
     const res = this.#req?.res;
     if (res) {
-      res.cookie(COOKIE_ACCESS, access, tokenService.opcionesCookie());
-      res.cookie(COOKIE_REFRESH, valor, tokenService.opcionesCookie({ refresh: true }));
+      res.cookie(COOKIE_ACCESS, access, tokenService.optionsCookie());
+      res.cookie(COOKIE_REFRESH, valor, tokenService.optionsCookie({ refresh: true }));
     }
 
-    return { userID: fila.usuario_id, refreshID: nuevoId };
+    return { userID: fila.user_id, refreshID: nuevoId };
   }
 
   #leerRefresh() {

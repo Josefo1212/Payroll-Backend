@@ -38,8 +38,8 @@ export class Loan {
   };
 
   async crear(personaId, fechaOtorgamiento, montoTotal, nroCuotas, tasaInteres = 0) {
-    const usuarioId = this.#req?.session?.userID;
-    if (!usuarioId) {
+    const userId = this.#req?.session?.userID;
+    if (!userId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof personaId !== "string" || personaId.trim() === "") {
@@ -176,8 +176,8 @@ export class Loan {
   }
 
   #gestionar = async (prestamoId, consulta, { requiereContratoVigente, bloqueaPropio }) => {
-    const usuarioId = this.#req?.session?.userID;
-    if (!usuarioId) {
+    const userId = this.#req?.session?.userID;
+    if (!userId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof prestamoId !== "string" || prestamoId.trim() === "") {
@@ -210,7 +210,7 @@ export class Loan {
       }
     }
 
-    const { rows } = await this.#db.query(consulta, [prestamoId, usuarioId]);
+    const { rows } = await this.#db.query(consulta, [prestamoId, userId]);
     if (!rows[0]) {
       throw new BusinessError("El préstamo no existe o ya fue gestionado.", 409);
     }

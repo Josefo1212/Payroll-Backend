@@ -10,7 +10,7 @@
     "hash-password": "node scripts/hash-password.js",
     "emails": "node scripts/envio-emails.mjs",
     "emails:e2e": "node scripts/manual/emails_e2e.mjs",
-    "registro:e2e": "node scripts/manual/registro_disponibilidad_e2e.mjs"
+    "registro:e2e": "node scripts/manual/registration_availability_e2e.mjs"
   },
   "keywords": [],
   "author": "",
