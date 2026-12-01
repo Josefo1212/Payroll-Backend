@@ -2,7 +2,7 @@
 -- (clase Session); 'Security' agrupa Menu, Admin y User. Se siembran los
 -- subsistemas, sus clases y métodos, y los profiles con sus permissions.
 --
--- Perfiles sembrados: Publico (visitante sin sesión), Empleado, GerenteRRHH,
+-- Perfiles sembrados: Publico (visitante sin sesión), Empleado, RRHH,
 -- Administrador y Superuser. Los nombres van sin espacios para que sirvan
 -- de llave del mapa en memoria (Subsistema_Clase_metodo_perfil).
 --
@@ -123,7 +123,7 @@ ON CONFLICT (nombre_perfil) DO NOTHING;
 -- Gerente de Recursos Humanos: gestiona personas y users (registrar), sin
 -- tocar la administración de la seguridad (reloadPermissions).
 INSERT INTO perfil (nombre_perfil, descripcion)
-VALUES ('GerenteRRHH', 'Gerente de Recursos Humanos: gestiona personas y users')
+VALUES ('RRHH', 'Gerente de Recursos Humanos: gestiona personas y usuarios')
 ON CONFLICT (nombre_perfil) DO NOTHING;
 
 -- Administrador: administra la seguridad (reloadPermissions) y los users.
@@ -205,7 +205,7 @@ WHERE pf.nombre_perfil = 'Empleado'
                    'getOptions', 'cambiarClave')
 ON CONFLICT DO NOTHING;
 
--- GerenteRRHH: todo lo del Empleado más el alta de users (registrar).
+-- RRHH: todo lo del Empleado más el alta de usuarios (registrar).
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
@@ -214,7 +214,7 @@ JOIN clase c
        SELECT id FROM subsistema WHERE nombre IN ('Session', 'Security')
      )
 JOIN metodo m ON m.clase_id = c.id
-WHERE pf.nombre_perfil = 'GerenteRRHH'
+WHERE pf.nombre_perfil = 'RRHH'
   AND m.nombre IN ('login', 'logout', 'sessionExist', 'getSession', 'refresh',
                    'getOptions', 'cambiarClave', 'registrar')
 ON CONFLICT DO NOTHING;
@@ -281,13 +281,13 @@ JOIN opcion o
 WHERE pf.nombre_perfil IN ('Administrador', 'Superuser')
 ON CONFLICT DO NOTHING;
 
--- GerenteRRHH ve el alta de users (registrar) y la gestión de users.
+-- RRHH ve el alta de usuarios (registrar) y la gestión de usuarios.
 INSERT INTO permiso_opcion (perfil_id, opcion_id)
 SELECT pf.id, o.id
 FROM perfil pf
 JOIN opcion o
   ON o.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Security')
-WHERE pf.nombre_perfil = 'GerenteRRHH'
+WHERE pf.nombre_perfil = 'RRHH'
   AND o.nombre IN ('registrar', 'Usuarios')
 ON CONFLICT DO NOTHING;
 

@@ -101,7 +101,7 @@ export class PrePayroll {
 
   // --- carga ---------------------------------------------------------------
 
-  #exigirBorrador = async (db, preNominaId, { bloquear = false } = {}) => {
+  #exigirBorrador = async (db, prePayrollId, { bloquear = false } = {}) => {
     const consulta = bloquear
       ? queries.findPrePayrollByIdForUpdate
       : queries.findPrePayrollById;
@@ -173,7 +173,7 @@ export class PrePayroll {
   });
 
   // Única forma de respuesta del borrador: la usan generar, ver y guardar.
-  #cargarBorrador = async (db, preNominaId) => {
+  #cargarBorrador = async (db, prePayrollId) => {
     const borrador = await this.#exigirBorrador(db, prePayrollId);
 
     const [{ rows: recibos }, { rows: detalles }] = await Promise.all([

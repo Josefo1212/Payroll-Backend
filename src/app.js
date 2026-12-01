@@ -77,6 +77,7 @@ app.use((req, res, next) => {
 // estado exige un origen permitido (o ninguno, si no viene de un navegador).
 app.use(verificarOrigen);
 
+//SESSION
 app.use(
   session({
     name: "connect.sid",

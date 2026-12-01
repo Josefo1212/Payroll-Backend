@@ -36,19 +36,19 @@ test("consola.log, warn y error se guardan con nivel y módulo", async () => {
     assert.equal(lineas.length, 4);
     assert.match(
       lineas[0],
-      /^2026-11-30 15:10:00\.000\|info\|consolaBridge\.test\.js\|Servidor iniciado en el puerto: 3000$/,
+      /^2026-11-30 15:10:00\.000\|info\|consoleBridge\.test\.js\|Servidor iniciado en el puerto: 3000$/,
     );
     assert.match(
       lineas[1],
-      /^2026-11-30 15:10:00\.000\|warn\|consolaBridge\.test\.js\|Período sin horas: \{ periodoId: 7 \}$/,
+      /^2026-11-30 15:10:00\.000\|warn\|consoleBridge\.test\.js\|Período sin horas: \{ periodoId: 7 \}$/,
     );
     assert.match(
       lineas[2],
-      /^2026-11-30 15:10:00\.000\|info\|consolaBridge\.test\.js\|\[ \{ estado: 'activo' \} \]$/,
+      /^2026-11-30 15:10:00\.000\|info\|consoleBridge\.test\.js\|\[ \{ estado: 'activo' \} \]$/,
     );
     assert.match(
       lineas[3],
-      /^2026-11-30 15:10:00\.000\|error\|consolaBridge\.test\.js\|No se pudo escribir: Error: sin conexión$/,
+      /^2026-11-30 15:10:00\.000\|error\|consoleBridge\.test\.js\|No se pudo escribir: Error: sin conexión$/,
     );
     assert.equal(salidas.length, 4);
   } finally {
@@ -77,7 +77,7 @@ test("los avisos emitidos por Node se registran como warn", async () => {
     const contenido = await readFile(archivo, "utf8");
     assert.match(
       contenido,
-      /^2026-11-30 15:10:00\.000\|warn\|consolaBridge\.test\.js\|\(node:1234\) Warning: configuración SSL\n$/,
+      /^2026-11-30 15:10:00\.000\|warn\|consoleBridge\.test\.js\|\(node:1234\) Warning: configuración SSL\n$/,
     );
   } finally {
     restaurarPuenteConsola();

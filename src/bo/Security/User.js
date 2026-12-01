@@ -538,6 +538,7 @@ export class User {
     return rows;
   }
 
+  // Devuelve los perfiles del usuario para su administración desde Seguridad.
   async listarPerfilesUsuario(userId) {
     if (typeof userId !== "string" || !UUID.test(userId.trim())) {
       throw new BusinessError("userId debe ser un UUID válido.", 400);
@@ -579,14 +580,14 @@ export class User {
   };
 
   #validarPrivilegios = async (cliente, perfilesPedidos) => {
-    const pidePrivilegiado = profilesPedidos.some((fila) =>
+    const pidePrivilegiado = perfilesPedidos.some((fila) =>
       PERFILES_PRIVILEGIADOS.has(fila.nombre_perfil),
     );
     if (!pidePrivilegiado) {
       return;
     }
 
-    const solicitante = await this.#profilesSolicitante(cliente);
+    const solicitante = await this.#perfilesSolicitante(cliente);
     if (solicitante.some((fila) => fila.nombre_perfil === PERFIL_PROTEGIDO)) {
       return;
     }

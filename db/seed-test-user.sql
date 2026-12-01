@@ -8,8 +8,8 @@
 -- bcrypt.compare, así que no puede quedar en texto plano. Regenerar con:
 --   node scripts/hash-password.js "Password123"
 --
--- Se liga a los cuatro profiles (Empleado, GerenteRRHH, Administrador y
--- Superuser) para poder probar la lógica OR de permissions: basta con que uno
+-- Se liga a los cuatro perfiles (Empleado, RRHH, Administrador y
+-- Superuser) para poder probar la lógica OR de permisos: basta con que uno
 -- autorice. Datos para probar: username admin_prueba / password Password123.
 --
 -- Correr DESPUÉS de db/init.sql y db/seed-seguridad.sql (que crea los
@@ -42,7 +42,7 @@ INSERT INTO user_perfil (user_id, perfil_id)
 SELECT u.id, pf.id
 FROM user u
 JOIN perfil pf
-  ON pf.nombre_perfil IN ('Empleado', 'GerenteRRHH', 'Administrador', 'Superuser')
+  ON pf.nombre_perfil IN ('Empleado', 'RRHH', 'Administrador', 'Superuser')
 WHERE u.username = 'admin_prueba'
 ON CONFLICT (user_id, perfil_id) DO NOTHING;
 
