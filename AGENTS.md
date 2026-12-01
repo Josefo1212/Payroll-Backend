@@ -281,7 +281,7 @@ recupera lo ya aplicado en Neon (métodos 190–193), revoca explícitamente las
 mutaciones a no-Superusuario y es idempotente (verificada dos veces con
 `ROLLBACK`: 97 métodos y 245 permisos antes y después). No hay cambio de
 esquema ni opción de menú nueva: `Payroll/Cargos` ya existía para
-`Superusuario` y `Administrador`. `pnpm test` **367/367** y verificación real
+`Superusuario` y `Administrador`. `pnpm test` **368/368** y verificación real
 **24/24** con cargo temporal limpiado. Front: `CargoService` y `CargosPage`
 con guard por `hasProfile(user, 'Superusuario')`; `pnpm build` y `pnpm test`
 **93/93**. Diagrama `archify` refrescado (finalize showcase y visual-check en
@@ -853,13 +853,20 @@ se agrega una nueva que la reemplaza.
   salida por terminal. Motivo: el log de arranque (`Server is running on port
   …`) se emitía antes de que existiera el logger; con el puente en el primer
   import, ese y todos los logs posteriores quedan en `Logs/SystemLogs.txt` con
-  `fecha,nivel,modulo,mensaje | detalle`. El módulo se toma del stack, no de
+  `fecha|nivel|modulo|mensaje|detalle`. El módulo se toma del stack, no de
   un parámetro que cada BO tendría que acordarse de pasar.
 - **`Logger` guarda una copia de la consola original.** El fallback ante un
   error de escritura usa las funciones que había antes del puente; si usara
   `console.error` después de envuelto, un fallo del archivo entraría en
   recursión. `LOG_FILE` permite cambiar la ruta; por defecto es
   `Logs/SystemLogs.txt` y la carpeta se crea con `mkdir(..., { recursive: true })`.
+- **El archivo de logs usa `|` como separador de campos.** Cada línea tiene
+  cinco campos fijos: `fecha|nivel|modulo|mensaje|detalle`; el detalle queda
+  vacío al final cuando no hay. Un `|` dentro de un campo se escapa como `\|`
+  y una barra invertida se duplica, para que el separador siga siendo
+  inequívoco. Motivo: el formato anterior mezclaba comas y un `|` sólo entre
+  mensaje y detalle, así que no se podía dividir una línea en campos de forma
+  determinista. Reemplaza al formato `fecha,nivel,modulo,mensaje | detalle`.
 - **El catálogo de cargos se administra como el de perfiles, sin nueva opción
   de menú.** `Payroll/Cargo` expone cuatro métodos: `Superusuario` los tiene
   todos, `Administrador` solo `listarCargosAdmin` y `RRHH` mantiene

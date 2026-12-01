@@ -828,3 +828,24 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
   perfil `showcase` pasó (0 errores, 0 advertencias) y el `visual-check`
   pasó en 1440×900 y 2048×1320, ambos temas. Queda pendiente refrescar
   `graphify`.
+
+## 2026-12-01 — Separador `|` en el archivo de logs
+
+- **Formato.** Cada línea de `Logs/SystemLogs.txt` pasó a tener cinco campos
+  fijos separados por `|`: `fecha|nivel|modulo|mensaje|detalle`. El detalle
+  queda como último campo vacío cuando no hay (`...|mensaje|`). Un `|` dentro
+  de un campo se escapa como `\|` y una barra invertida se duplica, para que
+  el separador siga siendo inequívoco.
+- **Motivo.** El formato anterior usaba comas para los cuatro primeros campos
+  y un `|` sólo entre mensaje y detalle. No se podía dividir una línea en
+  campos de forma determinista sin conocer el contenido del mensaje.
+- **Migración del archivo local.** Las 97 líneas ya escritas en
+  `Logs/SystemLogs.txt` se convirtieron al formato nuevo; el archivo es un
+  artefacto local ignorado por Git, así que el cambio no entra en ningún
+  commit.
+- **Verificación.** Se actualizaron `test/logger.test.js` y
+  `test/consolaBridge.test.js`, incluida una prueba nueva que comprueba el
+  escape de pipes y el campo de detalle vacío. `pnpm test` **368/368**.
+  Además se arrancó el servidor con `LOG_FILE` temporal en el puerto 3125:
+  `Server is running on port 3125` y el `SIGTERM` quedaron registrados con el
+  formato nuevo.

@@ -13,10 +13,14 @@ const consolaSinEnvolver = {
   error: console.error.bind(console),
 };
 
-// Un registro ocupa una sola línea para que el archivo se pueda leer y filtrar
-// con herramientas de texto. Los saltos de línea del mensaje se aplanan; las
-// comas se conservan porque el mensaje es el último campo.
-const unaLinea = (texto) => String(texto).replace(/\r?\n|\r/g, " ");
+// Un registro ocupa una sola línea con cinco campos: fecha, nivel, módulo,
+// mensaje y detalle. El separador es |, así que un | dentro de un campo se
+// escapa como \| y una barra invertida se duplica para no perder el carácter.
+const campo = (valor) =>
+  String(valor ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/\r?\n|\r/g, " ")
+    .replace(/\|/g, "\\|");
 
 const textoDetalle = (detalle) => {
   if (detalle instanceof Error) {
@@ -59,12 +63,16 @@ class Logger {
     }
 
     const fechaHora = this.#reloj().toISOString();
-    const textoMensaje = unaLinea(mensaje ?? "");
-    const textoExtra = unaLinea(textoDetalle(detalle));
-    const mensajeCompleto = textoExtra
-      ? `${textoMensaje} | ${textoExtra}`
-      : textoMensaje;
-    const linea = `${fechaHora},${nivelNormalizado},${unaLinea(modulo)},${mensajeCompleto}\n`;
+    const linea =
+      [
+        fechaHora,
+        nivelNormalizado,
+        modulo,
+        mensaje,
+        textoDetalle(detalle),
+      ]
+        .map(campo)
+        .join("|") + "\n";
 
     // Serializar las escrituras evita que dos logs concurrentes se mezclen.
     // Un fallo del archivo no puede tumbar la petición que se está atendiendo:
