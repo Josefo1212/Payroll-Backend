@@ -67,7 +67,6 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 
 // Nada de lo que responde esta API debe quedar en caché del navegador ni de
-// un proxy intermedio: incluye datos de sesión y de nómina.
 app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   res.set("Pragma", "no-cache");
