@@ -23,14 +23,14 @@ const startServer = async () => {
   const server = app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
 
-    if (process.env.NODE_ENV !== "test") {
+    if (process.env.NODE_ENV !== "test" && process.env.CORREO_WORKER_ACTIVO === "true") {
       emailWorker.iniciar();
     }
   });
 
   const shutdown = async (signal) => {
     console.log(`Received ${signal}. Closing server...`);
-    if (process.env.NODE_ENV !== "test") {
+    if (process.env.NODE_ENV !== "test" && process.env.CORREO_WORKER_ACTIVO === "true") {
       emailWorker.detener();
     }
     server.close(async () => {
