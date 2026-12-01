@@ -69,5 +69,20 @@ test("rechaza niveles desconocidos y expone una instancia lista para usar", () =
   assert.equal(typeof logger.info, "function");
   assert.equal(typeof logger.warn, "function");
   assert.equal(typeof logger.error, "function");
-  assert.match(logger.archivo, /SystemLogs\.txt$/);
+  assert.match(logger.archivo, /Logs[\\/]SystemLogs\.txt$/);
+});
+
+test("crea la carpeta Logs aunque no exista", async () => {
+  const directorio = await mkdtemp(join(tmpdir(), "logger-anidado-"));
+  const archivo = join(directorio, "Logs", "SystemLogs.txt");
+  const registro = new Logger({ archivo, reloj: relojFijo });
+  try {
+    await registro.info("Server", "Archivo creado");
+    await registro.vaciar();
+
+    const contenido = await readFile(archivo, "utf8");
+    assert.match(contenido, /,INFO,Server,Archivo creado\n$/);
+  } finally {
+    await rm(directorio, { recursive: true, force: true });
+  }
 });

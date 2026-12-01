@@ -8,6 +8,7 @@ node_modules
 
 # Logs
 logs/
+Logs/
 *.log
 SystemLogs.txt
 npm-debug.log*

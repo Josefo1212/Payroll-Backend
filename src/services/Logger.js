@@ -2,7 +2,7 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { inspect } from "node:util";
 
-const ARCHIVO_POR_DEFECTO = "SystemLogs.txt";
+const ARCHIVO_POR_DEFECTO = "Logs/SystemLogs.txt";
 const NIVELES = new Set(["INFO", "WARN", "ERROR"]);
 
 // Un registro ocupa una sola línea para que el archivo se pueda leer y filtrar
