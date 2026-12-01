@@ -7,8 +7,8 @@ import { crearReq, peticion } from "./helpers.js";
 // Opciones de prueba: 'Perfiles' (perfil 1) y 'Usuarios' (perfil 2) se
 // solapan en la opción id 1; el resto son exclusivas y con distinto `orden`.
 const OPCIONES = [
-  { subsistema: "Payroll", opcion_id: 10, opcion: "Periodos", orden: 2, descripcion: "Periodos", perfil_id: 1 },
-  { subsistema: "Payroll", opcion_id: 11, opcion: "Recibos", orden: 1, descripcion: "Recibos", perfil_id: 2 },
+  { subsistema: "Nomina", opcion_id: 10, opcion: "Periodos", orden: 2, descripcion: "Periodos", perfil_id: 1 },
+  { subsistema: "Nomina", opcion_id: 11, opcion: "Recibos", orden: 1, descripcion: "Recibos", perfil_id: 2 },
   { subsistema: "Security", opcion_id: 20, opcion: "Perfiles", orden: 1, descripcion: "Perfiles", perfil_id: 1 },
   { subsistema: "Security", opcion_id: 20, opcion: "Perfiles", orden: 1, descripcion: "Perfiles", perfil_id: 2 },
   { subsistema: "Security", opcion_id: 21, opcion: "Usuarios", orden: 2, descripcion: "Usuarios", perfil_id: 1 },
@@ -35,22 +35,22 @@ function sembrarOpciones() {
 
 beforeEach(() => sembrarOpciones());
 
-async function crearMenu(sessionInicial = {}) {
-  const { req } = await peticion(sessionInicial);
+async function crearMenu(sesionInicial = {}) {
+  const { req } = await peticion(sesionInicial);
   return new Menu(null, req);
 }
 
-test("getOptions devuelve las options de los profiles, sin duplicados", async () => {
+test("getOptions devuelve las opciones de los perfiles, sin duplicados", async () => {
   const menu = await crearMenu({ profiles: [1, 2] });
 
-  const options = menu.getOptions();
+  const opciones = menu.getOptions();
 
   assert.deepEqual(
-    options.map((o) => o.id),
+    opciones.map((o) => o.id),
     [11, 10, 20, 21],
     "Perfiles (compartida) aparece una sola vez",
   );
-  assert.deepEqual(options[2], {
+  assert.deepEqual(opciones[2], {
     id: 20,
     nombre: "Perfiles",
     descripcion: "Perfiles",
@@ -61,12 +61,12 @@ test("getOptions devuelve las options de los profiles, sin duplicados", async ()
 test("getOptions ordena por subsistema y luego por orden", async () => {
   const menu = await crearMenu({ profiles: [1, 2] });
 
-  const options = menu.getOptions();
-  const claves = options.map((o) => `${o.subsistema}/${o.id}`);
+  const opciones = menu.getOptions();
+  const claves = opciones.map((o) => `${o.subsistema}/${o.id}`);
 
   assert.deepEqual(claves, [
-    "Payroll/11",
-    "Payroll/10",
+    "Nomina/11",
+    "Nomina/10",
     "Security/20",
     "Security/21",
   ]);
@@ -80,24 +80,24 @@ test("getOptions sin sesión devuelve []", async () => {
 test("getOptions con un solo perfil no incluye lo de otros", async () => {
   const menu = await crearMenu({ profiles: [1] });
 
-  const options = menu.getOptions();
+  const opciones = menu.getOptions();
 
   assert.deepEqual(
-    options.map((o) => o.id),
+    opciones.map((o) => o.id),
     [10, 20, 21],
     "la opción 11 es solo del perfil 2",
   );
 });
 
-test("getOptions(perfilId) devuelve solo las options de ese perfil", async () => {
+test("getOptions(perfilId) devuelve solo las opciones de ese perfil", async () => {
   const menu = await crearMenu({ userID: "u-1", profiles: [1, 2] });
 
-  const options = menu.getOptions(2);
+  const opciones = menu.getOptions(2);
 
   assert.deepEqual(
-    options.map((o) => o.id),
+    opciones.map((o) => o.id),
     [11, 20],
-    "no incluye las options exclusivas del perfil 1",
+    "no incluye las opciones exclusivas del perfil 1",
   );
 });
 

@@ -34,7 +34,7 @@ const contar = async (tabla, columna, valor) =>
   (await db.query(`SELECT count(*)::int AS n FROM ${tabla} WHERE ${columna} = $1`, [valor]))
     .rows[0].n;
 const limpiar = async () => {
-  await db.query("DELETE FROM user WHERE username = $1", [USER]);
+  await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
   await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 };
 
@@ -59,17 +59,17 @@ try {
   );
   check("200 registra", r1.status, 200);
   check("una persona", await contar("persona", "cedula", CED), 1);
-  check("un user", await contar("user", "username", USER), 1);
+  check("un usuario", await contar("usuario", "username", USER), 1);
 
-  const user = (
+  const usuario = (
     await db.query(
-      "SELECT password_hash, debe_cambiar_clave FROM user WHERE username = $1",
+      "SELECT password_hash, debe_cambiar_clave FROM usuario WHERE username = $1",
       [USER],
     )
   ).rows[0];
-  check("clave hasheada", Boolean(user?.password_hash?.startsWith("$2")), true);
-  check("clave no queda en texto plano", user?.password_hash === datos.password, false);
-  check("debe cambiar clave", user?.debe_cambiar_clave, true);
+  check("clave hasheada", Boolean(usuario?.password_hash?.startsWith("$2")), true);
+  check("clave no queda en texto plano", usuario?.password_hash === datos.password, false);
+  check("debe cambiar clave", usuario?.debe_cambiar_clave, true);
 
   const r2 = await security.executeMethod(
     { subsystem: "Seguridad", class: "Usuario", method: "registrar", params: [datos] },
@@ -81,7 +81,7 @@ try {
 }
 
 check("sin residuos persona", await contar("persona", "cedula", CED), 0);
-check("sin residuos user", await contar("user", "username", USER), 0);
+check("sin residuos usuario", await contar("usuario", "username", USER), 0);
 
 console.table(casos);
 const fallidos = casos.filter((caso) => caso.actual !== caso.esperado);

@@ -26,7 +26,7 @@ CREATE TYPE tipo_concepto      AS ENUM ('ASIGNACION', 'DEDUCCION', 'APORTE_PATRO
 CREATE TYPE categoria_concepto AS ENUM ('LEY', 'OPCIONAL', 'BONO', 'PRESTAMO', 'HORA_EXTRA', 'AJUSTE');
 CREATE TYPE unidad_concepto    AS ENUM ('HORAS', 'DIAS', 'MONTO');
 CREATE TYPE tipo_valor         AS ENUM ('MONTO_FIJO', 'PORCENTAJE_SALARIO');
-CREATE TYPE estado_novelty     AS ENUM ('PENDIENTE', 'APROBADA', 'RECHAZADA', 'APLICADA');
+CREATE TYPE estado_novedad     AS ENUM ('PENDIENTE', 'APROBADA', 'RECHAZADA', 'APLICADA');
 CREATE TYPE estado_prestamo    AS ENUM ('SOLICITADO', 'ACTIVO', 'PAGADO', 'ANULADO');
 CREATE TYPE estado_cuota       AS ENUM ('PENDIENTE', 'DESCONTADA', 'CONDONADA');
 CREATE TYPE estado_afiliacion  AS ENUM ('ACTIVO', 'SUSPENDIDO', 'BAJA');
@@ -56,7 +56,7 @@ COMMENT ON TABLE persona IS 'Fecha de ingreso y egreso no se guardan aquí: se d
 -- ----------------------------------------------------------
 -- SEGURIDAD: IDENTIDAD
 -- ----------------------------------------------------------
-CREATE TABLE user (
+CREATE TABLE usuario (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   persona_id         uuid NOT NULL UNIQUE REFERENCES persona(id),
   username           varchar(60)  NOT NULL UNIQUE,
@@ -77,19 +77,19 @@ CREATE TABLE perfil (
   activo        boolean NOT NULL DEFAULT true
 );
 
-CREATE TABLE user_perfil (
-  user_id uuid NOT NULL REFERENCES user(id),
+CREATE TABLE usuario_perfil (
+  usuario_id uuid NOT NULL REFERENCES usuario(id),
   perfil_id  int  NOT NULL REFERENCES perfil(id),
-  PRIMARY KEY (user_id, perfil_id)
+  PRIMARY KEY (usuario_id, perfil_id)
 );
-CREATE INDEX idx_user_perfil_perfil ON user_perfil (perfil_id);
+CREATE INDEX idx_usuario_perfil_perfil ON usuario_perfil (perfil_id);
 
 -- ----------------------------------------------------------
 -- SEGURIDAD: SESIONES JWT
 -- ----------------------------------------------------------
 CREATE TABLE refresh_token (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id      uuid NOT NULL REFERENCES user(id),
+  usuario_id      uuid NOT NULL REFERENCES usuario(id),
   familia_id      uuid NOT NULL,                       -- cadena de rotaciones de un login
   token_hash      varchar(64) NOT NULL UNIQUE,         -- SHA-256 hex; nunca el token plano
   expira_en       timestamptz NOT NULL,
@@ -99,7 +99,7 @@ CREATE TABLE refresh_token (
   user_agent      varchar(255),
   created_at      timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_refresh_token_user ON refresh_token (user_id);
+CREATE INDEX idx_refresh_token_usuario ON refresh_token (usuario_id);
 CREATE INDEX idx_refresh_token_familia ON refresh_token (familia_id);
 CREATE INDEX idx_refresh_token_expira  ON refresh_token (expira_en);
 
@@ -171,7 +171,7 @@ CREATE TABLE banco (
   activo boolean NOT NULL DEFAULT true
 );
 
-CREATE TABLE position (
+CREATE TABLE cargo (
   id          serial PRIMARY KEY,
   nombre      varchar(100) NOT NULL UNIQUE,
   descripcion varchar(200),
@@ -203,7 +203,7 @@ CREATE UNIQUE INDEX uq_cuenta_principal_activa
 CREATE TABLE contrato (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   persona_id      uuid NOT NULL REFERENCES persona(id),
-  position_id        int  NOT NULL REFERENCES position(id),
+  cargo_id        int  NOT NULL REFERENCES cargo(id),
   fecha_inicio    date NOT NULL,
   fecha_fin       date,
   tipo_pago       tipo_pago NOT NULL,
@@ -298,41 +298,41 @@ CREATE TABLE concepto_persona (
   CONSTRAINT chk_concepto_persona_valor CHECK (valor >= 0)
 );
 
-CREATE TABLE periodo_payroll (
+CREATE TABLE periodo_nomina (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   fecha_inicio  date NOT NULL,
   fecha_fin     date NOT NULL,
   frecuencia    frecuencia_pago NOT NULL,
   estado        estado_periodo NOT NULL DEFAULT 'BORRADOR',
   descripcion   varchar(200),
-  procesado_por uuid REFERENCES user(id),
+  procesado_por uuid REFERENCES usuario(id),
   fecha_proceso timestamptz,
   created_at    timestamptz NOT NULL DEFAULT now(),
   UNIQUE (frecuencia, fecha_inicio, fecha_fin),
   CONSTRAINT chk_periodo_dates CHECK (fecha_fin >= fecha_inicio)
 );
 
-CREATE TABLE novelty (
+CREATE TABLE novedad (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   persona_id        uuid NOT NULL REFERENCES persona(id),
   concepto_id       int  NOT NULL REFERENCES concepto(id),
-  periodo_payroll_id uuid NOT NULL REFERENCES periodo_payroll(id),
+  periodo_nomina_id uuid NOT NULL REFERENCES periodo_nomina(id),
   fecha             date NOT NULL,
   cantidad          decimal(8,2),
   monto             decimal(12,2),
-  estado            estado_novelty NOT NULL DEFAULT 'PENDIENTE',
+  estado            estado_novedad NOT NULL DEFAULT 'PENDIENTE',
   observacion       varchar(200),
-  registrado_por    uuid NOT NULL REFERENCES user(id),
-  aprobado_por      uuid REFERENCES user(id),
+  registrado_por    uuid NOT NULL REFERENCES usuario(id),
+  aprobado_por      uuid REFERENCES usuario(id),
   created_at        timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_novelty_persona_periodo ON novelty (persona_id, periodo_payroll_id);
-CREATE INDEX idx_novelty_estado          ON novelty (estado);
+CREATE INDEX idx_novedad_persona_periodo ON novedad (persona_id, periodo_nomina_id);
+CREATE INDEX idx_novedad_estado          ON novedad (estado);
 
 CREATE TABLE recibo_pago (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   persona_id         uuid NOT NULL REFERENCES persona(id),
-  periodo_payroll_id  uuid NOT NULL REFERENCES periodo_payroll(id),
+  periodo_nomina_id  uuid NOT NULL REFERENCES periodo_nomina(id),
   contrato_id        uuid NOT NULL REFERENCES contrato(id),
   fecha_emision      date NOT NULL,
   total_asignaciones decimal(12,2) NOT NULL,
@@ -343,14 +343,14 @@ CREATE TABLE recibo_pago (
   metodo_pago        metodo_pago,
   cuenta_bancaria_id uuid REFERENCES cuenta_bancaria(id),
   referencia_pago    varchar(60),
-  pagado_por         uuid REFERENCES user(id),
+  pagado_por         uuid REFERENCES usuario(id),
   created_at         timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (persona_id, periodo_payroll_id),
+  UNIQUE (persona_id, periodo_nomina_id),
   CONSTRAINT chk_recibo_pago CHECK (
     estado <> 'PAGADO' OR (fecha_pago IS NOT NULL AND metodo_pago IS NOT NULL)
   )
 );
-CREATE INDEX idx_recibo_pago_periodo ON recibo_pago (periodo_payroll_id);
+CREATE INDEX idx_recibo_pago_periodo ON recibo_pago (periodo_nomina_id);
 
 -- ----------------------------------------------------------
 -- PRÉSTAMOS (antes de Detalle_recibo, que referencia Cuota_prestamo)
@@ -364,7 +364,7 @@ CREATE TABLE prestamo (
   cuota_periodica    decimal(12,2) NOT NULL,
   tasa_interes       decimal(6,4) NOT NULL DEFAULT 0,
   estado             estado_prestamo NOT NULL DEFAULT 'SOLICITADO',
-  aprobado_por       uuid REFERENCES user(id),
+  aprobado_por       uuid REFERENCES usuario(id),
   created_at         timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_prestamo_persona_estado ON prestamo (persona_id, estado);
@@ -390,7 +390,7 @@ CREATE TABLE detalle_recibo (
   recibo_pago_id       uuid NOT NULL REFERENCES recibo_pago(id),
   concepto_id          int  NOT NULL REFERENCES concepto(id),
   cuota_prestamo_id    uuid UNIQUE REFERENCES cuota_prestamo(id),
-  novelty_id           uuid REFERENCES novelty(id),
+  novedad_id           uuid REFERENCES novedad(id),
   concepto_persona_id  uuid REFERENCES concepto_persona(id),
   parametro_aporte_id  int  REFERENCES parametro_aporte_ley(id),
   base_calculo         decimal(12,2),
@@ -400,7 +400,7 @@ CREATE TABLE detalle_recibo (
   -- Como máximo UNA de las 4 columnas de origen tiene valor
   CONSTRAINT chk_origen_unico CHECK (
     (cuota_prestamo_id   IS NOT NULL)::int +
-    (novelty_id          IS NOT NULL)::int +
+    (novedad_id          IS NOT NULL)::int +
     (concepto_persona_id IS NOT NULL)::int +
     (parametro_aporte_id IS NOT NULL)::int <= 1
   )

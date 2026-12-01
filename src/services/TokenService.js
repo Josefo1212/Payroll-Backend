@@ -2,7 +2,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { createHash, randomBytes } from "node:crypto";
 
 const ALGORITMO = "HS256";
-const EMISOR = "payroll-backend";
+const EMISOR = "nomina-backend";
 const BYTES_REFRESH = 32;
 
 const esProduccion = process.env.NODE_ENV === "production";
@@ -25,8 +25,8 @@ const REFRESH_TTL_DIAS = Number(process.env.REFRESH_TOKEN_TTL_DIAS || 7);
 const bytesDe = (valor) => new TextEncoder().encode(valor);
 
 class TokenService {
-  firmarAccess = ({ userID, userName, profiles }) =>
-    new SignJWT({ userName, profiles })
+  firmarAccess = ({ userID, userName, perfiles }) =>
+    new SignJWT({ userName, perfiles })
       .setProtectedHeader({ alg: ALGORITMO })
       .setSubject(userID)
       .setIssuer(EMISOR)
@@ -63,7 +63,7 @@ class TokenService {
     return new Date(Date.now() + ms);
   };
 
-  optionsCookie = ({ refresh = false } = {}) => ({
+  opcionesCookie = ({ refresh = false } = {}) => ({
     httpOnly: true,
     sameSite: "lax",
     secure: esProduccion,
@@ -75,7 +75,7 @@ class TokenService {
 
   // Sin maxAge: en clearCookie, un maxAge positivo reescribe el `expires` al
   // futuro y la cookie quedaría viva con valor vacío en vez de borrarse.
-  optionsBorradoCookie = () => ({
+  opcionesBorradoCookie = () => ({
     httpOnly: true,
     sameSite: "lax",
     secure: esProduccion,

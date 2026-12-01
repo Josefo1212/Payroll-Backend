@@ -13,12 +13,12 @@ import {
 import { crearLimiteDeConsultas } from "../../middlewares/rateLimit.js";
 import { CORREO_MAX } from "../../config/security.js";
 
-const PERFIL_PROTEGIDO = "Superuser";
+const PERFIL_PROTEGIDO = "Superusuario";
 
 // Perfiles que otorgan capacidad de administración. Solo un Superusuario
 // puede asignarlos; si no, un RRHH podría crearse un Administrador y escalar.
 const PERFILES_PRIVILEGIADOS = new Set([
-  "Superuser",
+  "Superusuario",
   "Administrador",
   "GerenteRRHH",
 ]);
@@ -112,7 +112,7 @@ export const normalizarEmail = (valor) => normalizarEmailBase(valor);
 const MENSAJES_OCUPADO = {
   cedula: "Ya existe una persona con esa cédula.",
   email: "Ya existe una persona con ese email.",
-  username: "Ya existe un user con ese nombre de user.",
+  username: "Ya existe un usuario con ese nombre de usuario.",
 };
 
 const detalleDisponibilidad = (campo, ocupado) => ({
@@ -177,7 +177,7 @@ export class User {
       );
     }
 
-    const [persona, user] = await Promise.all([
+    const [persona, usuario] = await Promise.all([
       this.#db.query(queries.existePersona, [
         valores.cedula ?? null,
         valores.email ?? null,
@@ -188,7 +188,7 @@ export class User {
     return respuestaDisponibilidad(valores, {
       cedula: persona.rows[0]?.cedula,
       email: persona.rows[0]?.email,
-      username: user.rows[0]?.username,
+      username: usuario.rows[0]?.username,
     });
   }
 
@@ -208,7 +208,7 @@ export class User {
       username,
       password,
       perfil_id,
-      profiles,
+      perfiles,
       laboral,
     } = datos ?? {};
 
@@ -230,28 +230,28 @@ export class User {
 
     passwordService.validar(password);
 
-    const solicitados = Array.isArray(profiles)
-      ? profiles
+    const solicitados = Array.isArray(perfiles)
+      ? perfiles
       : perfil_id != null
         ? [perfil_id]
         : [];
-    const profilesAsignados = [...new Set(solicitados)];
+    const perfilesAsignados = [...new Set(solicitados)];
 
-    if (profilesAsignados.length === 0) {
+    if (perfilesAsignados.length === 0) {
       throw new BusinessError(
-        "Debe asignarse al menos un perfil al user.",
+        "Debe asignarse al menos un perfil al usuario.",
         400,
       );
     }
 
-    if (!profilesAsignados.every((id) => Number.isInteger(id) && id > 0)) {
-      throw new BusinessError("Los profiles deben ser ids enteros positivos.", 400);
+    if (!perfilesAsignados.every((id) => Number.isInteger(id) && id > 0)) {
+      throw new BusinessError("Los perfiles deben ser ids enteros positivos.", 400);
     }
 
     let motivoSalario = null;
     if (laboral) {
-      if (!laboral.position_id || !laboral.fecha_inicio || !laboral.tipo_pago || !laboral.frecuencia_pago || laboral.monto === undefined || laboral.monto === null) {
-        throw new BusinessError("Datos laborales incompletos: position_id, fecha_inicio, tipo_pago, frecuencia_pago y monto son obligatorios.", 400);
+      if (!laboral.cargo_id || !laboral.fecha_inicio || !laboral.tipo_pago || !laboral.frecuencia_pago || laboral.monto === undefined || laboral.monto === null) {
+        throw new BusinessError("Datos laborales incompletos: cargo_id, fecha_inicio, tipo_pago, frecuencia_pago y monto son obligatorios.", 400);
       }
       if (!["POR_HORA", "SALARIO_FIJO"].includes(laboral.tipo_pago)) {
         throw new BusinessError("tipo_pago inválido. Debe ser POR_HORA o SALARIO_FIJO.", 400);
@@ -280,7 +280,7 @@ export class User {
 
     try {
       return await this.#db.transaction(async (cliente) => {
-        const [{ rows: duplicados }, { rows: usersDuplicados }] =
+        const [{ rows: duplicados }, { rows: usuariosDuplicados }] =
           await Promise.all([
             cliente.query(queries.existePersona, [persona.cedula, persona.email]),
             cliente.query(queries.existeUsuario, [nombreUsuario]),
@@ -292,7 +292,7 @@ export class User {
             email: persona.email,
           },
           {
-            username: usersDuplicados[0]?.username,
+            username: usuariosDuplicados[0]?.username,
             cedula: duplicados[0]?.cedula,
             email: duplicados[0]?.email,
           },
@@ -300,30 +300,30 @@ export class User {
         if (!detalles.disponible) {
           const { conflictos } = detalles;
           const mensaje = conflictos.every((campo) => campo === "username")
-            ? "Ya existe un user con ese username."
+            ? "Ya existe un usuario con ese username."
             : conflictos.every((campo) => campo !== "username")
               ? "Ya existe una persona con esa cédula o email."
-              : "Ya existe una persona o user con esos datos.";
+              : "Ya existe una persona o usuario con esos datos.";
           throw new BusinessError(mensaje, 409, detalles);
         }
 
-        const profilesActivos = await cliente.query(
+        const perfilesActivos = await cliente.query(
           queries.findActiveProfilesByIds,
-          [profilesAsignados],
+          [perfilesAsignados],
         );
-        if (profilesActivos.rows.length !== profilesAsignados.length) {
+        if (perfilesActivos.rows.length !== perfilesAsignados.length) {
           throw new BusinessError(
             "Algún perfil no existe o está inactivo.",
             400,
           );
         }
 
-        await this.#validarPrivilegios(cliente, profilesActivos.rows);
+        await this.#validarPrivilegios(cliente, perfilesActivos.rows);
 
         if (laboral) {
-          const position = await cliente.query(queries.findCargoById, [Number(laboral.position_id)]);
-          if (position.rows.length === 0 || position.rows[0].activo === false) {
-            throw new BusinessError("El position indicado no existe o está inactivo.", 400);
+          const cargo = await cliente.query(queries.findCargoById, [Number(laboral.cargo_id)]);
+          if (cargo.rows.length === 0 || cargo.rows[0].activo === false) {
+            throw new BusinessError("El cargo indicado no existe o está inactivo.", 400);
           }
         }
 
@@ -343,15 +343,15 @@ export class User {
           persona.direccion,
         ]);
 
-        const user = await cliente.query(queries.insertUsuario, [
+        const usuario = await cliente.query(queries.insertUsuario, [
           personaInsertada.rows[0].id,
           nombreUsuario,
           passwordHash,
         ]);
 
         await cliente.query(queries.insertUsuarioPerfil, [
-          user.rows[0].id,
-          profilesAsignados,
+          usuario.rows[0].id,
+          perfilesAsignados,
         ]);
 
         let contratoId = null;
@@ -359,7 +359,7 @@ export class User {
           const vigenteDesde = laboral.vigente_desde || laboral.fecha_inicio;
           const contrato = await cliente.query(queries.insertContrato, [
             personaInsertada.rows[0].id,
-            Number(laboral.position_id),
+            Number(laboral.cargo_id),
             laboral.fecha_inicio,
             laboral.fecha_fin ?? null,
             laboral.tipo_pago,
@@ -376,7 +376,7 @@ export class User {
           ]);
         }
 
-        return { ...user.rows[0], profiles: profilesAsignados, contratoId };
+        return { ...usuario.rows[0], perfiles: perfilesAsignados, contratoId };
       });
     } catch (error) {
       if (error?.code === "23505") {
@@ -386,60 +386,60 @@ export class User {
     }
   }
 
-  async establecerPerfilesUsuario(userId, profiles) {
-    if (typeof userId !== "string" || !UUID.test(userId.trim())) {
-      throw new BusinessError("userId debe ser un UUID válido.", 400);
+  async establecerPerfilesUsuario(usuarioId, perfiles) {
+    if (typeof usuarioId !== "string" || !UUID.test(usuarioId.trim())) {
+      throw new BusinessError("usuarioId debe ser un UUID válido.", 400);
     }
-    const id = userId.trim();
+    const id = usuarioId.trim();
 
-    if (!Array.isArray(profiles)) {
-      throw new BusinessError("profiles debe ser un arreglo de ids.", 400);
+    if (!Array.isArray(perfiles)) {
+      throw new BusinessError("perfiles debe ser un arreglo de ids.", 400);
     }
 
-    const ids = [...new Set(profiles)];
+    const ids = [...new Set(perfiles)];
     if (ids.length === 0) {
       throw new BusinessError(
-        "Debe asignarse al menos un perfil al user.",
+        "Debe asignarse al menos un perfil al usuario.",
         400,
       );
     }
 
     if (!ids.every((valor) => Number.isInteger(valor) && valor > 0)) {
-      throw new BusinessError("Los profiles deben ser ids enteros positivos.", 400);
+      throw new BusinessError("Los perfiles deben ser ids enteros positivos.", 400);
     }
 
     return this.#db.transaction(async (cliente) => {
-      const user = await cliente.query(queries.findUsuarioById, [id]);
-      if (user.rows.length === 0) {
-        throw new BusinessError("El user no existe.", 404);
+      const usuario = await cliente.query(queries.findUsuarioById, [id]);
+      if (usuario.rows.length === 0) {
+        throw new BusinessError("El usuario no existe.", 404);
       }
 
-      const profilesActivos = await cliente.query(
+      const perfilesActivos = await cliente.query(
         queries.findActiveProfilesByIds,
         [ids],
       );
-      if (profilesActivos.rows.length !== ids.length) {
+      if (perfilesActivos.rows.length !== ids.length) {
         throw new BusinessError("Algún perfil no existe o está inactivo.", 400);
       }
 
-      await this.#validarPrivilegios(cliente, profilesActivos.rows);
+      await this.#validarPrivilegios(cliente, perfilesActivos.rows);
 
       const actuales = await cliente.query(queries.findPerfilesDeUsuario, [id]);
-      const teniaSuperuser = actuales.rows.some(
+      const teniaSuperusuario = actuales.rows.some(
         (fila) => fila.nombre_perfil === PERFIL_PROTEGIDO && fila.activo,
       );
-      const pedidosSuperuser = profilesActivos.rows.some(
+      const pedidosSuperusuario = perfilesActivos.rows.some(
         (fila) => fila.nombre_perfil === PERFIL_PROTEGIDO,
       );
 
-      if (teniaSuperuser && !pedidosSuperuser) {
+      if (teniaSuperusuario && !pedidosSuperusuario) {
         const otros = await cliente.query(
-          queries.contarOtrosSuperusersActivos,
+          queries.contarOtrosSuperusuariosActivos,
           [id],
         );
         if (Number(otros.rows[0]?.total ?? 0) === 0) {
           throw new BusinessError(
-            "No se puede dejar el sistema sin users activos con perfil Superuser.",
+            "No se puede dejar el sistema sin usuarios activos con perfil Superusuario.",
             409,
           );
         }
@@ -449,9 +449,9 @@ export class User {
       await cliente.query(queries.insertUsuarioPerfil, [id, ids]);
 
       return {
-        userId: id,
-        username: user.rows[0].username,
-        profiles: profilesActivos.rows.map((fila) => ({
+        usuarioId: id,
+        username: usuario.rows[0].username,
+        perfiles: perfilesActivos.rows.map((fila) => ({
           id: fila.id,
           nombre: fila.nombre_perfil,
         })),
@@ -460,8 +460,8 @@ export class User {
   }
 
   async cambiarClave(actual, nueva) {
-    const userId = this.#req?.session?.userID;
-    if (!userId) {
+    const usuarioId = this.#req?.session?.userID;
+    if (!usuarioId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
 
@@ -472,21 +472,21 @@ export class User {
     passwordService.validar(nueva);
 
     const { rows } = await this.#db.query(queries.findPasswordHashById, [
-      userId,
+      usuarioId,
     ]);
-    const user = rows[0];
-    if (!user) {
+    const usuario = rows[0];
+    if (!usuario) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
 
-    const coincide = await passwordService.verificar(actual, user.password_hash);
+    const coincide = await passwordService.verificar(actual, usuario.password_hash);
     if (!coincide) {
       throw new BusinessError("La contraseña actual es incorrecta.", 401);
     }
 
     const reutilizaActual = await passwordService.verificar(
       nueva,
-      user.password_hash,
+      usuario.password_hash,
     );
     if (reutilizaActual) {
       throw new BusinessError(
@@ -496,20 +496,20 @@ export class User {
     }
 
     const passwordHash = await passwordService.hashear(nueva);
-    await this.#db.query(queries.updatePassword, [passwordHash, userId]);
+    await this.#db.query(queries.updatePassword, [passwordHash, usuarioId]);
 
     // Cambiar la clave cierra las otras sesiones con token: si la clave se
     // cambió porque estaba comprometida, un refresh token robado no debe
     // seguir sirviendo. La sesión actual sobrevive; el front vuelve a
     // autenticarse para obtener tokens nuevos.
-    await this.#db.query(sessionQueries.revokeAllUserTokens, [userId]);
+    await this.#db.query(sessionQueries.revokeAllUserTokens, [usuarioId]);
     this.#req?.res?.clearCookie(
       COOKIE_ACCESS,
-      tokenService.optionsBorradoCookie(),
+      tokenService.opcionesBorradoCookie(),
     );
     this.#req?.res?.clearCookie(
       COOKIE_REFRESH,
-      tokenService.optionsBorradoCookie(),
+      tokenService.opcionesBorradoCookie(),
     );
 
     if (this.#req?.session) {
@@ -539,24 +539,24 @@ export class User {
   }
 
   // Devuelve los perfiles del usuario para su administración desde Seguridad.
-  async listarPerfilesUsuario(userId) {
-    if (typeof userId !== "string" || !UUID.test(userId.trim())) {
-      throw new BusinessError("userId debe ser un UUID válido.", 400);
+  async listarPerfilesUsuario(usuarioId) {
+    if (typeof usuarioId !== "string" || !UUID.test(usuarioId.trim())) {
+      throw new BusinessError("usuarioId debe ser un UUID válido.", 400);
     }
-    const id = userId.trim();
+    const id = usuarioId.trim();
 
-    const user = await this.#db.query(queries.findUsuarioById, [id]);
-    if (user.rows.length === 0) {
-      throw new BusinessError("El user no existe.", 404);
+    const usuario = await this.#db.query(queries.findUsuarioById, [id]);
+    if (usuario.rows.length === 0) {
+      throw new BusinessError("El usuario no existe.", 404);
     }
 
     const { rows } = await this.#db.query(queries.findPerfilesDeUsuario, [id]);
 
     return {
-      userId: id,
-      username: user.rows[0].username,
-      activo: user.rows[0].activo,
-      profiles: rows.map((fila) => ({
+      usuarioId: id,
+      username: usuario.rows[0].username,
+      activo: usuario.rows[0].activo,
+      perfiles: rows.map((fila) => ({
         id: fila.perfil_id,
         nombre: fila.nombre_perfil,
         activo: fila.activo,
@@ -593,7 +593,7 @@ export class User {
     }
 
     throw new BusinessError(
-      "Solo Superuser puede asignar los profiles Superuser, Administrador o GerenteRRHH.",
+      "Solo Superusuario puede asignar los perfiles Superusuario, Administrador o GerenteRRHH.",
       403,
     );
   };

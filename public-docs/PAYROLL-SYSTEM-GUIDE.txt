@@ -12,9 +12,9 @@ Indice
 2.  Glosario: las palabras que usa el sistema
 3.  Arquitectura general
 4.  El viaje de una peticion (flujo completo)
-5.  Seguridad: users, profiles, permissions y sessiones
+5.  Seguridad: usuarios, perfiles, permisos y sesiones
 6.  Base de datos: esquema, migraciones y seeds
-7.  El subsistema Payroll (payroll) en detalle
+7.  El subsistema Payroll (nomina) en detalle
 8.  Reglas de negocio y formulas de calculo
 9.  Las leyes venezolanas modeladas
 10. Ejemplo numerico completo (el mismo del E2E)
@@ -27,16 +27,16 @@ Indice
 1. QUE ES EL SISTEMA
 --------------------
 
-Es el backend de un sistema de payroll para Venezuela. Permite:
+Es el backend de un sistema de nomina para Venezuela. Permite:
 
-  - Registrar personas y users, con uno o varios profiles.
-  - Definir positions, contratos y el historial de salarios.
+  - Registrar personas y usuarios, con uno o varios perfiles.
+  - Definir cargos, contratos y el historial de salarios.
   - Registrar horas normales y horas extra.
   - Asignar conceptos recurrentes (por ejemplo un bono mensual fijo).
-  - Registrar novelties puntuales (un bono, un descuento, horas extra).
+  - Registrar novedades puntuales (un bono, un descuento, horas extra).
   - Afiliar personas a aportes de ley (IVSS, paro forzoso, FAOV, INCES).
   - Crear prestamos y repartirlos en cuotas.
-  - Abrir periodos de payroll, procesarlos y generar recibos.
+  - Abrir periodos de nomina, procesarlos y generar recibos.
   - Pagar los recibos y consultar el recibo propio.
 
 Formas de pago:
@@ -57,18 +57,18 @@ Una sola moneda. No hay tabla de monedas ni tasa de cambio.
 
 Persona
   Los datos de la persona (cedula, nombres, apellidos, email, etc.).
-  Una persona puede existir sin user, pero un user siempre tiene persona.
+  Una persona puede existir sin usuario, pero un usuario siempre tiene persona.
 
 Usuario
   La cuenta para entrar al sistema (username + password cifrada con bcrypt).
   Tiene 1 a 1 con persona.
 
 Perfil
-  Un "rol" (Publico, Empleado, RRHH, Administrador, Superuser).
-  Un user puede tener varios profiles a la vez. Basta con que UNO autorice.
+  Un "rol" (Publico, Empleado, RRHH, Administrador, Superusuario).
+  Un usuario puede tener varios perfiles a la vez. Basta con que UNO autorice.
 
 Opcion
-  Lo que el user VE: una entrada de menu o una pantalla.
+  Lo que el usuario VE: una entrada de menu o una pantalla.
   No da permiso para ejecutar nada; solo organiza la interfaz.
 
 Clase / Metodo
@@ -82,10 +82,10 @@ Permiso
 
 Cargo
   Puesto de trabajo. Tiene un valor_hora_base SUGERIDO. La tarifa real de una
-  persona vive en contrato_salario, no en el position.
+  persona vive en contrato_salario, no en el cargo.
 
 Contrato
-  Une persona + position + tipo de pago + frecuencia + fechas. Solo puede haber
+  Une persona + cargo + tipo de pago + frecuencia + fechas. Solo puede haber
   un contrato VIGENTE por persona sin solapamiento.
 
 Contrato_salario
@@ -93,7 +93,7 @@ Contrato_salario
   vigencia. Nunca se edita el salario viejo: se cierra y se abre otro.
 
 Concepto
-  Una linea de payroll: SUELDO_BASE, HORA_EXTRA, BONO, SSO, FAOV, etc.
+  Una linea de nomina: SUELDO_BASE, HORA_EXTRA, BONO, SSO, FAOV, etc.
   Cada concepto dice si es ASIGNACION, DEDUCCION o APORTE_PATRONAL.
 
 Concepto_persona
@@ -114,7 +114,7 @@ Afiliacion_ley / Tipo_aporte_ley / Parametro_aporte_ley
   Parametro_aporte_ley guarda las tasas y topes CON VIGENCIA. Las tasas nunca
   van escritas en el codigo.
 
-Periodo_payroll
+Periodo_nomina
   Una ventana de fechas con una frecuencia. Estados: BORRADOR, PROCESADO,
   PAGADO. Un periodo procesado o pagado es inmutable.
 
@@ -123,7 +123,7 @@ Recibo_pago
   persona y periodo. Guarda totales y datos del pago.
 
 Detalle_recibo
-  Cada linea del recibo. Tiene un UNICO origen: concepto recurrente, novelty,
+  Cada linea del recibo. Tiene un UNICO origen: concepto recurrente, novedad,
   cuota de prestamo o parametro de ley. El CHECK de la BD lo exige.
 
 Prestamo / Cuota_prestamo
@@ -144,7 +144,7 @@ Prestamo / Cuota_prestamo
         v
   Security.executeMethod
         1. valida la forma de la solicitud
-        2. valida session y permissions
+        2. valida sesion y permisos
         3. busca la clase en disco (reflexion)
         4. ejecuta el metodo del objeto de negocio
         |
@@ -168,26 +168,26 @@ Reglas de arquitectura:
 
 Carpetas principales:
 
-  src/index.js                 arranque, carga permissions y escucha el puerto
-  src/app.js                   Express, helmet, CORS, JSON, session, rutas
+  src/index.js                 arranque, carga permisos y escucha el puerto
+  src/app.js                   Express, helmet, CORS, JSON, sesion, rutas
   src/routes/routes.js         monta /api y POST /api/execute
   src/routes/authRoutes.js     /api/login, /api/logout, /api/refresh, /api/me
   src/security/Security.js     descubrimiento de BO, mapas y executeMethod
   src/database/Database.js     db.query y db.transaction sobre el Pool
   src/config/database.js       Pool de pg y configuracion SSL
-  src/services/                logica reutilizable sin BD ni session
+  src/services/                logica reutilizable sin BD ni sesion
   src/bo/<Subsistema>/         objetos de negocio y su queries.yaml
   src/errors/                  BusinessError y logs seguros
   db/init.sql                  esquema base (se corre una vez)
   db/migrations/NNN_*.sql      cambios posteriores sobre base con datos
-  db/seed-*.sql                datos iniciales (seguridad, user de prueba)
+  db/seed-*.sql                datos iniciales (seguridad, usuario de prueba)
   db/schema.dbml               modelo para dbdiagram.io (espejo del SQL)
   test/                        pruebas automatizadas con node:test
   scripts/                     utilidades (db-setup, hash, E2E manual)
 
 Dependencias principales:
   express             servidor HTTP
-  express-session     session por cookie httpOnly
+  express-session     sesion por cookie httpOnly
   pg                  PostgreSQL (SQL parametrizado)
   bcrypt              hash de contrasenas
   decimal.js          aritmetica exacta de dinero
@@ -199,18 +199,18 @@ Dependencias principales:
 4. EL VIAJE DE UNA PETICION (FLUJO COMPLETO)
 --------------------------------------------
 
-Paso 0. El user entra:
+Paso 0. El usuario entra:
   POST /api/login  { username, password }
-  - Se busca el user y se compara la clave con bcrypt.
+  - Se busca el usuario y se compara la clave con bcrypt.
   - Si la cuenta esta inactiva: 403. Si esta bloqueada por intentos: 423.
-  - Se cargan sus profiles actuales desde la BD.
-  - Se guarda en la session: userID, userName, profiles, detallesPerfiles y
+  - Se cargan sus perfiles actuales desde la BD.
+  - Se guarda en la sesion: userID, userName, profiles, detallesPerfiles y
     debeCambiarClave.
   - Se emiten cookies httpOnly:
-      connect.sid    session de Express (24 h)
+      connect.sid    sesion de Express (24 h)
       access_token   JWT HS256 (15 min por defecto)
       refresh_token  token opaco que rota (7 dias por defecto)
-  - La cookie de session viaja solo si el front usa credentials: "include".
+  - La cookie de sesion viaja solo si el front usa credentials: "include".
 
 Paso 1. El cliente pide una accion:
   POST /api/execute
@@ -224,16 +224,16 @@ Paso 1. El cliente pide una accion:
 Paso 2. Security.executeMethod:
   a) Forma: subsystem, class y method deben ser alfanumericos y params un
      arreglo. Si no: 400.
-  b) Sesion: si hay userID, se consulta el estado ACTUAL del user y sus
-     profiles. Si la cuenta fue desactivada, se destruye la session y da 401.
+  b) Sesion: si hay userID, se consulta el estado ACTUAL del usuario y sus
+     perfiles. Si la cuenta fue desactivada, se destruye la sesion y da 401.
      Esto evita que una cookie vieja siga autorizando.
   c) Cambio de clave obligatorio: si debeCambiarClave es true, solo se permite
      Session/Session/logout y Security/User/cambiarClave. El resto: 403.
   d) Permiso: se busca la llave
         Subsistema_Clase_metodo_perfilId
-     en el mapa en memoria. Si el user tiene varios profiles, basta con que
-     uno lo autorice (logica OR). Si no hay session y el metodo no es publico:
-     401. Si hay session pero no hay permiso: 403.
+     en el mapa en memoria. Si el usuario tiene varios perfiles, basta con que
+     uno lo autorice (logica OR). Si no hay sesion y el metodo no es publico:
+     401. Si hay sesion pero no hay permiso: 403.
   e) Reflexion: se valida el nombre con regex, se busca la clase en el mapa de
      archivos descubiertos, se importa con import() dinamico (ESM) y se
      verifica con hasOwnProperty que el metodo exista en el prototipo, que no
@@ -245,7 +245,7 @@ Paso 2. Security.executeMethod:
 Paso 3. El BO consulta la base con db.query o db.transaction y devuelve un
   objeto. Express responde JSON con el status correspondiente.
 
-Metodos publicos (sin session):
+Metodos publicos (sin sesion):
   Session/Session/login, logout, sessionExist, getSession (sin userID)
   Security/Menu/getOptions (sin userID)
   /api/refresh es una ruta propia: no pasa por /execute; usa el refresh_token
@@ -266,20 +266,20 @@ Ejemplo con curl:
 -----------------------------------------------------
 
 Modelo (el del profesor):
-  Persona 1--1 Usuario --N:M-- Perfil   (tabla user_perfil)
+  Persona 1--1 Usuario --N:M-- Perfil   (tabla usuario_perfil)
   Subsistema 1--N Opcion
   Subsistema 1--N Clase 1--N Metodo
   Perfil N:M Opcion   -> permiso_opcion
   Perfil N:M Metodo   -> permiso_metodo
 
 Perfiles sembrados:
-  Publico         permissions de cualquier visitante.
-  Empleado        user final: solo lectura de lo propio.
-  RRHH            gestiona payroll, personas y users.
+  Publico         permisos de cualquier visitante.
+  Empleado        usuario final: solo lectura de lo propio.
+  RRHH            gestiona nomina, personas y usuarios.
   Administrador   administracion general.
-  Superuser    todo, incluida la recarga de permissions.
+  Superusuario    todo, incluida la recarga de permisos.
   (La migracion 001 renombra GerenteRRHH a RRHH. Las migraciones 004 y 005
-   otorgan permissions a ambos nombres para no romper bases viejas.)
+   otorgan permisos a ambos nombres para no romper bases viejas.)
 
 Mapas en memoria:
   PermissionMethodMap y PermissionOptionMap se cargan al arrancar con
@@ -287,13 +287,13 @@ Mapas en memoria:
     Subsistema_Clase_metodo_perfilId
   Por eso los nombres no llevan "_": dos combinaciones distintas no pueden
   producir la misma llave. Acceso O(1), sin consultar la BD en cada peticion.
-  Si se cambian permissions en la BD, se recargan con
+  Si se cambian permisos en la BD, se recargan con
   Security/Admin/reloadPermissions o reiniciando el servidor.
 
 Sesion y JWT (conviven):
-  - express-session guarda la session en memoria (cookie connect.sid).
+  - express-session guarda la sesion en memoria (cookie connect.sid).
   - access_token es un JWT firmado con jose (HS256) que viaja en cookie
-    httpOnly. Si no hay session, Security lo verifica y "hidrata" la session.
+    httpOnly. Si no hay sesion, Security lo verifica y "hidrata" la sesion.
   - refresh_token es opaco, se guarda hasheado en la tabla refresh_token y
     rota en cada uso. Si se reutiliza uno viejo, se revoca la familia entera
     (deteccion de robo). El logout revoca la familia.
@@ -303,14 +303,14 @@ Contrasenas:
   - bcrypt con costo adecuado; nunca se guarda ni se loguea la clave plana.
   - Bloqueo temporal por intentos fallidos (LOGIN_MAX_ATTEMPTS,
     LOGIN_BLOCK_MINUTES) y retardo constante para no filtrar tiempos.
-  - Un user nuevo nace con debeCambiarClave = true y el backend bloquea los
+  - Un usuario nuevo nace con debeCambiarClave = true y el backend bloquea los
     demas metodos hasta que cambie la clave (no solo el front).
 
 Codigos de respuesta:
   200  todo bien
   400  solicitud invalida (forma, formato de fecha, monto, etc.)
-  401  no hay session o credenciales/actual incorrectas
-  403  hay session pero no hay permiso, cuenta inactiva o clave por cambiar
+  401  no hay sesion o credenciales/actual incorrectas
+  403  hay sesion pero no hay permiso, cuenta inactiva o clave por cambiar
   404  el recurso no existe
   409  conflicto de estado (duplicado, periodo ya procesado, etc.)
   423  cuenta bloqueada temporalmente por intentos
@@ -322,22 +322,22 @@ Codigos de respuesta:
 ---------------------------------------------
 
 Esquema base: db/init.sql (v8, 27 tablas, snake_case minuscula). Se corre UNA
-vez sobre una base vacia. Las tablas transaccionales y persona/user/
+vez sobre una base vacia. Las tablas transaccionales y persona/usuario/
 refresh_token usan uuid; las maestras usan serial.
 
 Grupos de tablas:
-  Seguridad identidad:  user, perfil, user_perfil, refresh_token
+  Seguridad identidad:  usuario, perfil, usuario_perfil, refresh_token
   Seguridad estructura: subsistema, opcion, clase, metodo
-  Seguridad permissions:   permiso_opcion, permiso_metodo
-  Personal:             persona, cuenta_bancaria, banco, position, contrato,
+  Seguridad permisos:   permiso_opcion, permiso_metodo
+  Personal:             persona, cuenta_bancaria, banco, cargo, contrato,
                         contrato_salario
   Ley y seguro social:  tipo_aporte_ley, parametro_aporte_ley, afiliacion_ley
-  Payroll:               concepto, concepto_persona, novelty, periodo_payroll,
+  Nomina:               concepto, concepto_persona, novedad, periodo_nomina,
                         recibo_pago, detalle_recibo
   Prestamos:            prestamo, cuota_prestamo
 
 La migracion 004 agrega la tabla registro_horas y la columna
-position.valor_hora_base, asi que el modelo pasa a 28 tablas. db/schema.dbml se
+cargo.valor_hora_base, asi que el modelo pasa a 28 tablas. db/schema.dbml se
 mantiene espejado 1:1 (hoy marcado v9, 28 tablas).
 
 Reglas que viven en la BD (no solo en el codigo):
@@ -353,22 +353,22 @@ Reglas que viven en la BD (no solo en el codigo):
 
 Migraciones (orden actual):
   db/init.sql                       esquema base (solo si la base esta vacia)
-  db/seed-seguridad.sql             subsistemas, clases, metodos, profiles,
-                                    permissions y options
-  db/migrations/001_*.sql           ajustes de registro/profiles
-  db/migrations/002_*.sql           positions y permissions
-  db/migrations/003_*.sql           permissions de session
+  db/seed-seguridad.sql             subsistemas, clases, metodos, perfiles,
+                                    permisos y opciones
+  db/migrations/001_*.sql           ajustes de registro/perfiles
+  db/migrations/002_*.sql           cargos y permisos
+  db/migrations/003_*.sql           permisos de sesion
   db/migrations/004_payroll.sql     registro_horas, conceptos, aportes de ley,
                                     subsistema Payroll, 8 clases, 33 metodos,
-                                    permissions y menu
-  db/migrations/005_list_people.sql  Security/User/listarPersonas
-  db/seed-user-prueba.sql        admin_prueba/Password123 (solo desarrollo)
+                                    permisos y menu
+  db/migrations/005_listar_personas.sql  Security/User/listarPersonas
+  db/seed-usuario-prueba.sql        admin_prueba/Password123 (solo desarrollo)
 
 Importante: el seed de seguridad va ANTES de las migraciones porque 001-005
-asignan permissions a profiles que crea el seed.
+asignan permisos a perfiles que crea el seed.
 
 scripts/db-setup.sh hace todo eso en orden. Detecta si el esquema base ya
-existe (por la tabla user) y lo salta; despues aplica el seed y todas las
+existe (por la tabla usuario) y lo salta; despues aplica el seed y todas las
 migraciones NNN_*.sql en orden. Es repetible (idempotente).
 
 Las tasas y topes de ley NO estan en el codigo: viven en
@@ -384,8 +384,8 @@ El subsistema Payroll vive en src/bo/Payroll/ y tiene 8 clases descubiertas
 automaticamente. Cada clase tiene su propia queries.yaml cargada por loader.js.
 
 Cargo (catalogo de tarifas sugeridas)
-  actualizarValorHora   Asigna position.valor_hora_base (sugerencia).
-  listarCargosTarifa    Lista positions activos con su tarifa base.
+  actualizarValorHora   Asigna cargo.valor_hora_base (sugerencia).
+  listarCargosTarifa    Lista cargos activos con su tarifa base.
   Nota: la tarifa REAL de una persona es contrato_salario.monto.
 
 Hours (registro de horas)
@@ -407,7 +407,7 @@ Novelty (movimientos puntuales del periodo)
   registrar             Solo en periodo BORRADOR; pide cantidad o monto.
   aprobar               PENDIENTE -> APROBADA.
   rechazar              PENDIENTE -> RECHAZADA.
-  listarPorPeriodo      Lista novelties del periodo con datos de la persona.
+  listarPorPeriodo      Lista novedades del periodo con datos de la persona.
 
 Loan (prestamos)
   crear                 Crea prestamo + cuotas con interes simple plano.
@@ -416,12 +416,12 @@ Loan (prestamos)
   anular                Solo si no hay cuotas ya descontadas.
   misPrestamos          El empleado ve sus prestamos.
 
-Period (periodos de payroll)
+Period (periodos de nomina)
   crear                 Crea un periodo BORRADOR (frecuencia + fechas).
   procesar              Calcula y genera los recibos de todos los contratos
                         vigentes de esa frecuencia.
   pagar                 Marca recibos y periodo como PAGADO.
-  anular                Solo PROCESADO: revierte cuotas y novelties, borra
+  anular                Solo PROCESADO: revierte cuotas y novedades, borra
                         recibos y vuelve a BORRADOR.
   listar                Lista periodos.
   ver                   Devuelve el periodo con sus recibos.
@@ -429,7 +429,7 @@ Period (periodos de payroll)
 Receipt (recibos)
   ver                   Recibo + desglose (uso gerencial).
   listarPorPeriodo      Recibos de un periodo.
-  misRecibos            Recibos del user autenticado.
+  misRecibos            Recibos del usuario autenticado.
   miDesglose            Desglose de un recibo propio; si es de otra persona,
                         responde 403.
 
@@ -439,7 +439,7 @@ Affiliation (afiliaciones de ley)
   darDeBaja             Cierra una afiliacion con fecha_baja.
 
 Permisos:
-  RRHH, GerenteRRHH, Administrador y Superuser: todos los metodos.
+  RRHH, GerenteRRHH, Administrador y Superusuario: todos los metodos.
   Empleado: misHoras, misRecibos, miDesglose y misPrestamos.
   Security/User/listarPersonas: RRHH (y gerencia/administracion) lo usa para
   obtener el persona_id que necesita el resto de Payroll.
@@ -514,7 +514,7 @@ Prestamos:
 Periodos y recibos:
   - Estados: BORRADOR -> PROCESADO -> PAGADO.
   - Un periodo PROCESADO o PAGADO es inmutable: no se registran horas ni
-    novelties de esos dias, no se vuelve a procesar y no se edita.
+    novedades de esos dias, no se vuelve a procesar y no se edita.
   - Anular solo se permite desde PROCESADO (no desde PAGADO) y revierte todo.
   - Hay un recibo por persona y periodo (unique en la BD).
   - Pagar guarda fecha_pago, metodo_pago, cuenta (si hay principal) y
@@ -617,7 +617,7 @@ Variables de entorno principales (.env, NO se versiona):
   DATABASE_URL          cadena de conexion (obligatoria)
   DATABASE_SSL          true (por defecto), false (local sin SSL) o
                         no-verify (escape de ultimo recurso)
-  SESSION_SECRET        firma la cookie de session (obligatoria en produccion)
+  SESSION_SECRET        firma la cookie de sesion (obligatoria en produccion)
   JWT_SECRET            firma el access token (obligatoria en produccion,
                         >= 32 caracteres)
   ACCESS_TOKEN_TTL      duracion del access token (15m por defecto)
@@ -641,14 +641,14 @@ Base de datos (en un branch nuevo de Neon, nunca produccion):
   export DATABASE_URL='postgresql://...'
   ./scripts/db-setup.sh --with-test-user
 
-  Eso aplica: init si falta -> seed-seguridad -> 001 a 005 -> user de
+  Eso aplica: init si falta -> seed-seguridad -> 001 a 005 -> usuario de
   prueba. En Windows se corre desde Git Bash o WSL, o se pegan los .sql en el
   editor SQL de Neon en ese mismo orden.
 
 Pruebas automatizadas (no necesitan base de datos):
   pnpm test
-  Hoy son 69 pruebas: session, seguridad, permissions, descubrimiento, login,
-  contrasenas, calculador de payroll, etc.
+  Hoy son 69 pruebas: sesion, seguridad, permisos, descubrimiento, login,
+  contrasenas, calculador de nomina, etc.
 
 Prueba de punta a punta (SI escribe en la base; usar branch desechable):
   node scripts/manual/payroll_e2e.mjs --yes
@@ -660,7 +660,7 @@ Prueba de punta a punta (SI escribe en la base; usar branch desechable):
 
 Usuario de prueba:
   admin_prueba / Password123 (solo desarrollo; lo crea
-  db/seed-user-prueba.sql y db-setup.sh lo omite sin --with-test-user).
+  db/seed-usuario-prueba.sql y db-setup.sh lo omite sin --with-test-user).
 
 
 12. ESTADO ACTUAL Y PENDIENTES
@@ -669,7 +669,7 @@ Usuario de prueba:
 Hecho:
   - Sesion, login con bcrypt, bloqueo por intentos y JWT con refresh rotativo.
   - POST /api/execute con el orden de seguridad correcto.
-  - Esquema de seguridad completo y mapas de permissions en memoria.
+  - Esquema de seguridad completo y mapas de permisos en memoria.
   - Subsistema Payroll: 8 BO, 33 metodos, calculador con decimal.js y
     migraciones 004/005.
   - Pruebas: 69/69 en verde.
@@ -696,8 +696,8 @@ Recordatorio: si el codigo y el diagrama difieren, la tarea no esta cerrada.
   Neon y la cadena pooled.
 
 401 vs 403:
-  401 = no hay session (o la session ya no es valida).
-  403 = hay session, pero el perfil no tiene el permiso, la cuenta esta
+  401 = no hay sesion (o la sesion ya no es valida).
+  403 = hay sesion, pero el perfil no tiene el permiso, la cuenta esta
   inactiva o debe cambiar la clave.
 
 501 "Metodo no encontrado" o "Objeto de negocio no encontrado":
@@ -721,7 +721,7 @@ Fechas corridas un dia:
 
 Cookie que "no viaja":
   El front debe usar credentials: "include" y el origen debe estar en
-  FRONTEND_URLS. Sin eso, el navegador no manda la cookie de session.
+  FRONTEND_URLS. Sin eso, el navegador no manda la cookie de sesion.
 
 Error 23503 vs 23001:
   23503 es foreign_key_violation; 23001 es restrict_violation (ON DELETE
@@ -756,11 +756,11 @@ Error de import de decimal.js:
 
 ¿Que pasa si anulo un periodo?
   Solo si esta PROCESADO (no PAGADO). Se devuelven las cuotas a PENDIENTE, las
-  novelties a APROBADA, se borran los recibos y el periodo vuelve a BORRADOR.
+  novedades a APROBADA, se borran los recibos y el periodo vuelve a BORRADOR.
 
 ¿Se puede usar en produccion tal cual?
   El nucleo si, pero antes hay que cargar tasas/topes reales, definir secretos,
-  usar un store de sessiones persistente (hoy es memoria) y correr el E2E en un
+  usar un store de sesiones persistente (hoy es memoria) y correr el E2E en un
   entorno de prueba. Para el proyecto final alcanza con lo que hay.
 
 ¿Donde veo todo el detalle historico de decisiones?

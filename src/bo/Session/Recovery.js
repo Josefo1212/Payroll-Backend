@@ -72,19 +72,19 @@ export class Recovery {
       await tx.query(queries.insertarIntentoRecuperacion, [destino, ip]);
 
       const { rows } = await tx.query(queries.buscarUsuarioPorEmail, [destino]);
-      const user = rows[0];
+      const usuario = rows[0];
 
       // La misma respuesta para cuenta inexistente, inactiva o sin email.
       // Solo se registró el intento, que es lo que limita el abuso.
-      if (!user?.activo || !user.email) {
+      if (!usuario?.activo || !usuario.email) {
         return;
       }
 
-      await tx.query(queries.invalidarRecuperacionesDeUsuario, [user.id]);
+      await tx.query(queries.invalidarRecuperacionesDeUsuario, [usuario.id]);
 
       const token = randomBytes(TOKEN_BYTES).toString("base64url");
       await tx.query(queries.insertarRecuperacion, [
-        user.id,
+        usuario.id,
         tokenService.hashToken(token),
         RECUPERACION_TTL_MINUTOS,
         ip,
@@ -92,7 +92,7 @@ export class Recovery {
 
       await tx.query(queries.insertarNotificacion, [
         "RECUPERACION_CLAVE",
-        user.email,
+        usuario.email,
         "Restablece tu contraseña",
         `Abre ${urlDeRecuperacion(token)} para restablecer tu contraseña. ` +
           `El enlace vence en ${RECUPERACION_TTL_MINUTOS} minutos y solo se ` +
@@ -141,12 +141,12 @@ export class Recovery {
       }
 
       await tx.query(queries.actualizarClavePorRecuperacion, [
-        fila.user_id,
+        fila.usuario_id,
         hash,
       ]);
-      await tx.query(queries.invalidarRecuperacionesDeUsuario, [fila.user_id]);
-      await tx.query(queries.revokeAllUserTokens, [fila.user_id]);
-      await tx.query(queries.borrarSesionesDeUsuario, [fila.user_id]);
+      await tx.query(queries.invalidarRecuperacionesDeUsuario, [fila.usuario_id]);
+      await tx.query(queries.revokeAllUserTokens, [fila.usuario_id]);
+      await tx.query(queries.borrarSesionesDeUsuario, [fila.usuario_id]);
       await tx.query(queries.insertarNotificacion, [
         "RECUPERACION_CLAVE",
         fila.email,
@@ -158,8 +158,8 @@ export class Recovery {
 
     const res = this.#req?.res;
     if (res?.clearCookie) {
-      res.clearCookie(COOKIE_ACCESS, tokenService.optionsBorradoCookie());
-      res.clearCookie(COOKIE_REFRESH, tokenService.optionsBorradoCookie());
+      res.clearCookie(COOKIE_ACCESS, tokenService.opcionesBorradoCookie());
+      res.clearCookie(COOKIE_REFRESH, tokenService.opcionesBorradoCookie());
     }
 
     console.log("Recuperación de contraseña: clave restablecida.");

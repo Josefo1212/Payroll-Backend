@@ -17,13 +17,13 @@ const server = await new Promise((resolve) => {
 const base = `http://127.0.0.1:${server.address().port}`;
 
 let cookie = "";
-const pedir = async (ruta, options = {}) => {
+const pedir = async (ruta, opciones = {}) => {
   const respuesta = await fetch(`${base}${ruta}`, {
-    ...options,
+    ...opciones,
     headers: {
       "Content-Type": "application/json",
       ...(cookie ? { Cookie: cookie } : {}),
-      ...options.headers,
+      ...opciones.headers,
     },
   });
   const setCookie =
@@ -53,12 +53,12 @@ const datos = {
 };
 const contarUsuario = async () =>
   (
-    await db.query("SELECT count(*)::int AS n FROM user WHERE username = $1", [
+    await db.query("SELECT count(*)::int AS n FROM usuario WHERE username = $1", [
       USER,
     ])
   ).rows[0].n;
 const limpiar = async () => {
-  await db.query("DELETE FROM user WHERE username = $1", [USER]);
+  await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
   await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 };
 
@@ -109,7 +109,7 @@ try {
   });
   check("200 registra", registrado.status, 200);
   check("devuelve username", registrado.body?.username, USER);
-  check("un user", await contarUsuario(), 1);
+  check("un usuario", await contarUsuario(), 1);
 
   const duplicado = await pedir("/api/execute", {
     method: "POST",

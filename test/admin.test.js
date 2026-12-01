@@ -7,8 +7,8 @@ import { crearReq, crearDbFalso } from "./helpers.js";
 const dbOriginal = security.db;
 
 // Deja el singleton apuntando a un Database falso con permisos conocidos.
-function conDbFalso(options) {
-  security.db = crearDbFalso(options);
+function conDbFalso(opciones) {
+  security.db = crearDbFalso(opciones);
   security.ClaseCache = new Map();
 }
 
@@ -41,7 +41,7 @@ test("reloadPermissions recarga y devuelve los conteos", async () => {
   const admin = new Admin(security.db, crearReq({}));
   const resultado = await admin.reloadPermissions();
 
-  assert.deepEqual(resultado, { metodos: 1, options: 2 });
+  assert.deepEqual(resultado, { metodos: 1, opciones: 2 });
   assert.equal(security.PermissionMethodMap.size, 1);
   assert.equal(security.PermissionOptionMap.size, 2);
 });
@@ -69,6 +69,6 @@ test("reloadPermissions refleja el cambio en los mapas", async () => {
 
   const resultado = await admin.reloadPermissions();
 
-  assert.deepEqual(resultado, { metodos: 1, options: 0 });
+  assert.deepEqual(resultado, { metodos: 1, opciones: 0 });
   assert.equal(security.PermissionMethodMap.has("Security_Admin_reloadPermissions_7"), true);
 });

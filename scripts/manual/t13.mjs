@@ -10,7 +10,7 @@ const USER = "t13_001";
 const PASS = "clave123";
 
 await security.loadPermission();
-await db.query("DELETE FROM user WHERE username = $1", [USER]);
+await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 
 const req = crearReq();
@@ -37,7 +37,7 @@ console.log("reg:", reg.status);
 const estado = async () =>
   (
     await db.query(
-      "SELECT intentos_fallidos, bloqueado_hasta FROM user WHERE username = $1",
+      "SELECT intentos_fallidos, bloqueado_hasta FROM usuario WHERE username = $1",
       [USER],
     )
   ).rows[0];
@@ -54,7 +54,7 @@ for (let i = 1; i < 5; i += 1) {
 const bloqueado = await estado();
 console.log("tras 5 fallos:", bloqueado.intentos_fallidos, Boolean(bloqueado.bloqueado_hasta));
 
-await db.query("DELETE FROM user WHERE username = $1", [USER]);
+await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 const fallos = [];
 if (ok.status !== 200) fallos.push("login correcto no devolvio 200");

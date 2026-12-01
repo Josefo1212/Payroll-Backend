@@ -14,7 +14,7 @@ const USER = "t13_001";
 const PASS = "clave123";
 
 await security.loadPermission();
-await db.query("DELETE FROM user WHERE username = $1", [USER]);
+await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 
 const req = crearReq();
@@ -33,7 +33,7 @@ await security.executeMethod(
 const login = (clave) => security.executeMethod(sobre("login", [USER, clave]), req);
 const estado = async () =>
   (
-    await db.query("SELECT intentos_fallidos, bloqueado_hasta FROM user WHERE username = $1", [USER])
+    await db.query("SELECT intentos_fallidos, bloqueado_hasta FROM usuario WHERE username = $1", [USER])
   ).rows[0];
 
 const ok1 = await login(PASS);
@@ -51,7 +51,7 @@ console.log("tras 5 fallos:", bloqueado);
 const estandoBloqueada = await login(PASS);
 console.log("correcta estando bloqueada:", estandoBloqueada.status);
 
-await db.query("UPDATE user SET bloqueado_hasta = NOW() - interval '1 minute' WHERE username = $1", [USER]);
+await db.query("UPDATE usuario SET bloqueado_hasta = NOW() - interval '1 minute' WHERE username = $1", [USER]);
 const ok2 = await login(PASS);
 console.log("tras vencer el bloqueo:", ok2.status === 200, await estado());
 
@@ -63,7 +63,7 @@ if (!bloqueado.bloqueado_hasta) fallos.push("no se bloqueo al llegar al maximo")
 if (estandoBloqueada.status !== 423) fallos.push(`estando bloqueada no dio 423 (dio ${estandoBloqueada.status})`);
 if (ok2.status !== 200) fallos.push("no permitio login tras vencer el bloqueo");
 
-await db.query("DELETE FROM user WHERE username = $1", [USER]);
+await db.query("DELETE FROM usuario WHERE username = $1", [USER]);
 await db.query("DELETE FROM persona WHERE cedula = $1", [CED]);
 await db.pool.end();
 

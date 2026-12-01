@@ -11,10 +11,10 @@ export class Cargo {
     this.#db = db;
   }
 
-  async actualizarValorHora(positionId, valorHora) {
-    const id = Number(positionId);
+  async actualizarValorHora(cargoId, valorHora) {
+    const id = Number(cargoId);
     if (!Number.isInteger(id) || id <= 0) {
-      throw new BusinessError("El position debe ser un id entero positivo.", 400);
+      throw new BusinessError("El cargo debe ser un id entero positivo.", 400);
     }
 
     const monto = Number(valorHora);
@@ -23,9 +23,9 @@ export class Cargo {
     }
 
     const { rows } = await this.#db.query(queries.findCargoById, [id]);
-    const position = rows[0];
-    if (!position || !position.activo) {
-      throw new BusinessError("El position no existe o está inactivo.", 404);
+    const cargo = rows[0];
+    if (!cargo || !cargo.activo) {
+      throw new BusinessError("El cargo no existe o está inactivo.", 404);
     }
 
     const { rows: actualizados } = await this.#db.query(queries.updateCargoValorHora, [
@@ -56,7 +56,7 @@ export class Cargo {
         nombreLimpio,
       ]);
       if (duplicado.rows.length > 0) {
-        throw new BusinessError("Ya existe un position con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
 
       const { rows } = await this.#db.query(queries.insertCargo, [
@@ -68,14 +68,14 @@ export class Cargo {
       return this.#formatearCargo(rows[0]);
     } catch (error) {
       if (error?.code === "23505") {
-        throw new BusinessError("Ya existe un position con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
       throw error;
     }
   }
 
-  async editarCargo(positionId, nombre, descripcion, valorHoraBase) {
-    const id = this.#validarId(positionId);
+  async editarCargo(cargoId, nombre, descripcion, valorHoraBase) {
+    const id = this.#validarId(cargoId);
     const nombreLimpio = textoService.requerido(nombre, "nombre", 100);
     const descripcionLimpia = textoService.opcional(descripcion, "descripcion", 200);
     const tarifa = this.#validarValorHora(valorHoraBase);
@@ -87,7 +87,7 @@ export class Cargo {
         id,
       ]);
       if (duplicado.rows.length > 0) {
-        throw new BusinessError("Ya existe un position con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
 
       const { rows } = await this.#db.query(queries.updateCargo, [
@@ -100,21 +100,21 @@ export class Cargo {
       return this.#formatearCargo(rows[0]);
     } catch (error) {
       if (error?.code === "23505") {
-        throw new BusinessError("Ya existe un position con ese nombre.", 409);
+        throw new BusinessError("Ya existe un cargo con ese nombre.", 409);
       }
       throw error;
     }
   }
 
-  async cambiarEstadoCargo(positionId, activo) {
-    const id = this.#validarId(positionId);
+  async cambiarEstadoCargo(cargoId, activo) {
+    const id = this.#validarId(cargoId);
     if (typeof activo !== "boolean") {
       throw new BusinessError("activo debe ser un booleano.", 400);
     }
 
-    const position = await this.#exigirCargo(id);
-    if (position.activo === activo) {
-      return { ...this.#formatearCargo(position), cambio: false };
+    const cargo = await this.#exigirCargo(id);
+    if (cargo.activo === activo) {
+      return { ...this.#formatearCargo(cargo), cambio: false };
     }
 
     const { rows } = await this.#db.query(queries.updateCargoActivo, [activo, id]);
@@ -138,7 +138,7 @@ export class Cargo {
     const id = numerico ? Number(valor) : Number.NaN;
 
     if (!Number.isInteger(id) || id <= 0) {
-      throw new BusinessError("positionId debe ser un id entero positivo.", 400);
+      throw new BusinessError("cargoId debe ser un id entero positivo.", 400);
     }
 
     return id;
@@ -162,10 +162,10 @@ export class Cargo {
 
   #exigirCargo = async (id) => {
     const { rows } = await this.#db.query(queries.findCargoAdminById, [id]);
-    const position = rows[0];
-    if (!position) {
-      throw new BusinessError("El position no existe.", 404);
+    const cargo = rows[0];
+    if (!cargo) {
+      throw new BusinessError("El cargo no existe.", 404);
     }
-    return position;
+    return cargo;
   };
 }

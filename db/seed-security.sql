@@ -1,9 +1,9 @@
 -- Seguridad y sesión: dos subsistemas. 'Session' agrupa la autenticación
 -- (clase Session); 'Security' agrupa Menu, Admin y User. Se siembran los
--- subsistemas, sus clases y métodos, y los profiles con sus permissions.
+-- subsistemas, sus clases y métodos, y los perfiles con sus permisos.
 --
 -- Perfiles sembrados: Publico (visitante sin sesión), Empleado, RRHH,
--- Administrador y Superuser. Los nombres van sin espacios para que sirvan
+-- Administrador y Superusuario. Los nombres van sin espacios para que sirvan
 -- de llave del mapa en memoria (Subsistema_Clase_metodo_perfil).
 --
 -- Correr DESPUÉS de db/init.sql. Idempotente: se puede correr varias veces
@@ -16,7 +16,7 @@ VALUES ('Security', 'Permisos, menú y administración')
 ON CONFLICT (nombre) DO NOTHING;
 
 INSERT INTO subsistema (nombre, descripcion)
-VALUES ('Session', 'Autenticación y sessiones')
+VALUES ('Session', 'Autenticación y sesiones')
 ON CONFLICT (nombre) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -32,7 +32,7 @@ INSERT INTO metodo (clase_id, nombre, descripcion)
 SELECT c.id, m.nombre, m.descripcion
 FROM clase c
 CROSS JOIN (VALUES
-    ('login', 'Autentica user y crea la sesión'),
+    ('login', 'Autentica usuario y crea la sesión'),
     ('logout', 'Destruye la sesión'),
     ('getSession', 'Devuelve los datos de la sesión activa'),
     ('sessionExist', 'Indica si hay una sesión vigente')
@@ -56,23 +56,23 @@ WHERE c.nombre = 'Token'
   AND c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Session')
 ON CONFLICT (clase_id, nombre) DO NOTHING;
 
--- Clase Menu: las options visibles del user. Se autoriza a 'Publico'
--- porque el filtrado real por perfil lo hace getOptions() con los profiles de
+-- Clase Menu: las opciones visibles del usuario. Se autoriza a 'Publico'
+-- porque el filtrado real por perfil lo hace getOptions() con los perfiles de
 -- la sesión; sin sesión devuelve [].
 INSERT INTO clase (subsistema_id, nombre, descripcion)
-SELECT s.id, 'Menu', 'Opciones visibles del user'
+SELECT s.id, 'Menu', 'Opciones visibles del usuario'
 FROM subsistema s
 WHERE s.nombre = 'Security'
 ON CONFLICT (subsistema_id, nombre) DO NOTHING;
 
 INSERT INTO metodo (clase_id, nombre, descripcion)
-SELECT c.id, 'getOptions', 'Devuelve las options visibles para la sesión'
+SELECT c.id, 'getOptions', 'Devuelve las opciones visibles para la sesión'
 FROM clase c
 WHERE c.nombre = 'Menu'
   AND c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Security')
 ON CONFLICT (clase_id, nombre) DO NOTHING;
 
--- Clase Admin: tareas de administración. Solo Administrador y Superuser.
+-- Clase Admin: tareas de administración. Solo Administrador y Superusuario.
 INSERT INTO clase (subsistema_id, nombre, descripcion)
 SELECT s.id, 'Admin', 'Administración de la seguridad'
 FROM subsistema s
@@ -80,16 +80,16 @@ WHERE s.nombre = 'Security'
 ON CONFLICT (subsistema_id, nombre) DO NOTHING;
 
 INSERT INTO metodo (clase_id, nombre, descripcion)
-SELECT c.id, 'reloadPermissions', 'Recarga los permissions en memoria sin reiniciar'
+SELECT c.id, 'reloadPermissions', 'Recarga los permisos en memoria sin reiniciar'
 FROM clase c
 WHERE c.nombre = 'Admin'
   AND c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Security')
 ON CONFLICT (clase_id, nombre) DO NOTHING;
 
--- Clase User: alta de users (Usuario.registrar) y cambio de la propia
+-- Clase User: alta de usuarios (Usuario.registrar) y cambio de la propia
 -- contraseña (Usuario.cambiarClave).
 INSERT INTO clase (subsistema_id, nombre, descripcion)
-SELECT s.id, 'User', 'Objeto de negocio de users del sistema'
+SELECT s.id, 'User', 'Objeto de negocio de usuarios del sistema'
 FROM subsistema s
 WHERE s.nombre = 'Security'
 ON CONFLICT (subsistema_id, nombre) DO NOTHING;
@@ -98,8 +98,8 @@ INSERT INTO metodo (clase_id, nombre, descripcion)
 SELECT c.id, m.nombre, m.descripcion
 FROM clase c
 CROSS JOIN (VALUES
-    ('registrar', 'Registra una persona y su user en una transacción'),
-    ('cambiarClave', 'Cambia la contraseña del user autenticado')
+    ('registrar', 'Registra una persona y su usuario en una transacción'),
+    ('cambiarClave', 'Cambia la contraseña del usuario autenticado')
 ) AS m(nombre, descripcion)
 WHERE c.nombre = 'User'
   AND c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Security')
@@ -115,32 +115,32 @@ INSERT INTO perfil (nombre_perfil, descripcion)
 VALUES ('Publico', 'Permisos de cualquier visitante, con o sin sesión')
 ON CONFLICT (nombre_perfil) DO NOTHING;
 
--- Empleado: user final. Solo entra al sistema y ve su menú; no administra.
+-- Empleado: usuario final. Solo entra al sistema y ve su menú; no administra.
 INSERT INTO perfil (nombre_perfil, descripcion)
 VALUES ('Empleado', 'Usuario final: sesión y consulta, sin administración')
 ON CONFLICT (nombre_perfil) DO NOTHING;
 
--- Gerente de Recursos Humanos: gestiona personas y users (registrar), sin
+-- Gerente de Recursos Humanos: gestiona personas y usuarios (registrar), sin
 -- tocar la administración de la seguridad (reloadPermissions).
 INSERT INTO perfil (nombre_perfil, descripcion)
 VALUES ('RRHH', 'Gerente de Recursos Humanos: gestiona personas y usuarios')
 ON CONFLICT (nombre_perfil) DO NOTHING;
 
--- Administrador: administra la seguridad (reloadPermissions) y los users.
+-- Administrador: administra la seguridad (reloadPermissions) y los usuarios.
 INSERT INTO perfil (nombre_perfil, descripcion)
-VALUES ('Administrador', 'Administra la seguridad y los users del sistema')
+VALUES ('Administrador', 'Administra la seguridad y los usuarios del sistema')
 ON CONFLICT (nombre_perfil) DO NOTHING;
 
--- Superuser: acceso total. Perfil de máximo privilegio para pruebas.
+-- Superusuario: acceso total. Perfil de máximo privilegio para pruebas.
 INSERT INTO perfil (nombre_perfil, descripcion)
-VALUES ('Superuser', 'Acceso total al sistema')
+VALUES ('Superusuario', 'Acceso total al sistema')
 ON CONFLICT (nombre_perfil) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Permisos de método por perfil.
 -- ---------------------------------------------------------------------------
 
--- Publico: sesión completa (para entrar/salir) y las options del menú.
+-- Publico: sesión completa (para entrar/salir) y las opciones del menú.
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
@@ -166,7 +166,7 @@ WHERE pf.nombre_perfil = 'Publico'
 ON CONFLICT DO NOTHING;
 
 -- getOptions es público: sin sesión devuelve []; con sesión, el propio BO
--- filtra por los profiles.
+-- filtra por los perfiles.
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
@@ -179,7 +179,7 @@ WHERE pf.nombre_perfil = 'Publico'
 ON CONFLICT DO NOTHING;
 
 -- cambiarClave es público como permiso de método, pero el BO exige sesión:
--- cualquier user autenticado puede cambiar su propia clave.
+-- cualquier usuario autenticado puede cambiar su propia clave.
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
@@ -219,7 +219,7 @@ WHERE pf.nombre_perfil = 'RRHH'
                    'getOptions', 'cambiarClave', 'registrar')
 ON CONFLICT DO NOTHING;
 
--- Administrador: sesión, menú, administración de seguridad y users.
+-- Administrador: sesión, menú, administración de seguridad y usuarios.
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
@@ -234,14 +234,14 @@ WHERE pf.nombre_perfil = 'Administrador'
                    'reloadPermissions')
 ON CONFLICT DO NOTHING;
 
--- Superuser: permiso a TODOS los métodos de Session y de Security.
+-- Superusuario: permiso a TODOS los métodos de Session y de Security.
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
 SELECT pf.id, m.id
 FROM perfil pf
 JOIN clase c
   ON c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Session')
 JOIN metodo m ON m.clase_id = c.id
-WHERE pf.nombre_perfil = 'Superuser'
+WHERE pf.nombre_perfil = 'Superusuario'
 ON CONFLICT DO NOTHING;
 
 INSERT INTO permiso_metodo (perfil_id, metodo_id)
@@ -251,7 +251,7 @@ JOIN clase c
   ON c.nombre IN ('Menu', 'Admin', 'User')
  AND c.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Security')
 JOIN metodo m ON m.clase_id = c.id
-WHERE pf.nombre_perfil = 'Superuser'
+WHERE pf.nombre_perfil = 'Superusuario'
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -261,9 +261,9 @@ INSERT INTO opcion (subsistema_id, nombre, descripcion, orden)
 SELECT s.id, o.nombre, o.descripcion, o.orden
 FROM subsistema s
 CROSS JOIN (VALUES
-    ('registrar', 'Registrar un nuevo user', 1),
-    ('Usuarios', 'Gestión de users', 2),
-    ('Perfiles', 'Gestión de profiles y permissions', 3)
+    ('registrar', 'Registrar un nuevo usuario', 1),
+    ('Usuarios', 'Gestión de usuarios', 2),
+    ('Perfiles', 'Gestión de perfiles y permisos', 3)
 ) AS o(nombre, descripcion, orden)
 WHERE s.nombre = 'Security'
 ON CONFLICT (subsistema_id, nombre) DO NOTHING;
@@ -272,13 +272,13 @@ ON CONFLICT (subsistema_id, nombre) DO NOTHING;
 -- Permisos de opción por perfil (lo que cada perfil ve en el menú).
 -- ---------------------------------------------------------------------------
 
--- Administrador y Superuser ven la gestión de users y profiles.
+-- Administrador y Superusuario ven la gestión de usuarios y perfiles.
 INSERT INTO permiso_opcion (perfil_id, opcion_id)
 SELECT pf.id, o.id
 FROM perfil pf
 JOIN opcion o
   ON o.subsistema_id = (SELECT id FROM subsistema WHERE nombre = 'Security')
-WHERE pf.nombre_perfil IN ('Administrador', 'Superuser')
+WHERE pf.nombre_perfil IN ('Administrador', 'Superusuario')
 ON CONFLICT DO NOTHING;
 
 -- RRHH ve el alta de usuarios (registrar) y la gestión de usuarios.

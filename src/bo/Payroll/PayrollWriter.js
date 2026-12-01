@@ -105,7 +105,7 @@ export class PayrollWriter {
       cantidadUnidades: esPorHora ? Number(horasNormales) : null,
       baseCalculo: null,
       tasaAplicada: null,
-      noveltyId: null,
+      novedadId: null,
       conceptoPersonaId: null,
       cuotaPrestamoId: null,
       parametroId: null,
@@ -123,7 +123,7 @@ export class PayrollWriter {
         cantidadUnidades: Number(horasExtra),
         baseCalculo: valorHora,
         tasaAplicada: calc.aDecimal(calc.RECARGO_HORA_EXTRA),
-        noveltyId: null,
+        novedadId: null,
         conceptoPersonaId: null,
         cuotaPrestamoId: null,
         parametroId: null,
@@ -153,43 +153,43 @@ export class PayrollWriter {
         baseCalculo: recurrente.tipo_valor === "PORCENTAJE_SALARIO" ? sueldoBase : null,
         tasaAplicada:
           recurrente.tipo_valor === "PORCENTAJE_SALARIO" ? valor : null,
-        noveltyId: null,
+        novedadId: null,
         conceptoPersonaId: recurrente.id,
         cuotaPrestamoId: null,
         parametroId: null,
       });
     }
 
-    const { rows: novelties } = await db.query(
+    const { rows: novedades } = await db.query(
       queries.findNoveltyesAprobadasPorPersona,
       [contrato.persona_id, periodo.id],
     );
 
-    for (const novelty of novelties) {
+    for (const novedad of novedades) {
       let monto;
-      if (novelty.monto != null) {
-        monto = calc.redondear(novelty.monto);
-      } else if (novelty.cantidad != null) {
+      if (novedad.monto != null) {
+        monto = calc.redondear(novedad.monto);
+      } else if (novedad.cantidad != null) {
         const tarifa =
-          novelty.categoria === "HORA_EXTRA"
+          novedad.categoria === "HORA_EXTRA"
             ? calc.valorHoraExtra(valorHora)
             : valorHora;
-        monto = calc.redondear(tarifa.times(calc.aDecimal(novelty.cantidad)));
+        monto = calc.redondear(tarifa.times(calc.aDecimal(novedad.cantidad)));
       } else {
         continue;
       }
 
       agregar({
         origen: "NOVEDAD",
-        conceptoId: novelty.concepto_id,
-        tipoConcepto: novelty.tipo_concepto,
-        categoria: novelty.categoria,
-        afectaBaseLey: novelty.afecta_base_ley,
+        conceptoId: novedad.concepto_id,
+        tipoConcepto: novedad.tipo_concepto,
+        categoria: novedad.categoria,
+        afectaBaseLey: novedad.afecta_base_ley,
         monto,
-        cantidadUnidades: novelty.cantidad == null ? null : Number(novelty.cantidad),
+        cantidadUnidades: novedad.cantidad == null ? null : Number(novedad.cantidad),
         baseCalculo: null,
         tasaAplicada: null,
-        noveltyId: novelty.id,
+        novedadId: novedad.id,
         conceptoPersonaId: null,
         cuotaPrestamoId: null,
         parametroId: null,
@@ -212,7 +212,7 @@ export class PayrollWriter {
         cantidadUnidades: null,
         baseCalculo: null,
         tasaAplicada: null,
-        noveltyId: null,
+        novedadId: null,
         conceptoPersonaId: null,
         cuotaPrestamoId: cuota.id,
         parametroId: null,
@@ -241,7 +241,7 @@ export class PayrollWriter {
           cantidadUnidades: null,
           baseCalculo: base,
           tasaAplicada: tasaEmpleado,
-          noveltyId: null,
+          novedadId: null,
           conceptoPersonaId: null,
           cuotaPrestamoId: null,
           parametroId: afiliacion.parametro_id,
@@ -260,7 +260,7 @@ export class PayrollWriter {
           cantidadUnidades: null,
           baseCalculo: base,
           tasaAplicada: tasaPatronal,
-          noveltyId: null,
+          novedadId: null,
           conceptoPersonaId: null,
           cuotaPrestamoId: null,
           parametroId: afiliacion.parametro_id,
@@ -380,7 +380,7 @@ export class PayrollWriter {
         recibo.id,
         linea.conceptoId,
         linea.cuotaPrestamoId,
-        linea.noveltyId,
+        linea.novedadId,
         linea.conceptoPersonaId,
         linea.parametroId,
         linea.baseCalculo == null ? null : linea.baseCalculo.toFixed(MONEY),
@@ -397,10 +397,10 @@ export class PayrollWriter {
   // (si RRHH la ajustó a mano).
   escribirReciboBorrador = async (
     cliente,
-    { prePayrollId, contrato, lineas, totales },
+    { preNominaId, contrato, lineas, totales },
   ) => {
     const { rows } = await cliente.query(queries.insertPrePayrollRecibo, [
-      prePayrollId,
+      preNominaId,
       contrato.persona_id,
       contrato.contrato_id,
       totales.totalAsignaciones.toFixed(MONEY),
@@ -415,7 +415,7 @@ export class PayrollWriter {
         linea.conceptoId,
         linea.origen,
         linea.cuotaPrestamoId,
-        linea.noveltyId,
+        linea.novedadId,
         linea.conceptoPersonaId,
         linea.parametroId,
         linea.baseCalculo == null ? null : linea.baseCalculo.toFixed(MONEY),

@@ -12,22 +12,22 @@ Los archivos se aplican en este orden (todos dentro de db/):
 
   1. db/init.sql                              esquema base, SOLO sobre base vacia
   2. db/seed-seguridad.sql                    subsistemas, clases, metodos,
-                                              profiles, permissions y options
+                                              perfiles, permisos y opciones
   3. db/migrations/001_*.sql
   4. db/migrations/002_*.sql
   5. db/migrations/003_*.sql
   6. db/migrations/004_payroll.sql            tabla registro_horas, conceptos,
                                               aportes de ley, 8 clases, 33
-                                              metodos, permissions y menu
-  7. db/migrations/005_list_people.sql    Security/User/listarPersonas
-  8. db/migrations/006_*.sql .. 014_*.sql      permissions, profiles, options,
-                                               horas extras y pre-payroll
-  9. db/migrations/015_session.sql              tabla session (express-session
+                                              metodos, permisos y menu
+  7. db/migrations/005_listar_personas.sql    Security/User/listarPersonas
+  8. db/migrations/006_*.sql .. 014_*.sql      permisos, perfiles, opciones,
+                                               horas extras y pre-nomina
+  9. db/migrations/015_sesion.sql              tabla sesion (express-session
                                                sobre PostgreSQL)
- 10. db/seed-user-prueba.sql               admin_prueba/Password123 (SOLO dev)
+ 10. db/seed-usuario-prueba.sql               admin_prueba/Password123 (SOLO dev)
 
 El seed de seguridad va ANTES de las migraciones porque 001-005 asignan
-permissions a profiles que crea ese seed.
+permisos a perfiles que crea ese seed.
 
 Las migraciones usan BEGIN/COMMIT y son idempotentes. No se edita una
 migracion ya aplicada: se crea la siguiente.
@@ -39,18 +39,18 @@ migracion ya aplicada: se crea la siguiente.
 La conexion sale siempre de DATABASE_URL (el script no lleva credenciales).
 
   # Migraciones + seed de seguridad (sin usuario de prueba):
-  DATABASE_URL=postgresql://user:clave@host:5432/base ./scripts/db-setup.sh
+  DATABASE_URL=postgresql://usuario:clave@host:5432/base ./scripts/db-setup.sh
 
   # Ademas el usuario de prueba admin_prueba/Password123 (solo desarrollo):
-  DATABASE_URL=postgresql://user:clave@host:5432/base ./scripts/db-setup.sh --with-test-user
+  DATABASE_URL=postgresql://usuario:clave@host:5432/base ./scripts/db-setup.sh --with-test-user
 
 Comportamiento:
   - Aborta si NODE_ENV=production (nunca toca produccion).
-  - Si la tabla user ya existe, salta db/init.sql (evita CREATE TABLE sobre
+  - Si la tabla usuario ya existe, salta db/init.sql (evita CREATE TABLE sobre
     esquema existente).
   - Aplica siempre db/seed-seguridad.sql (idempotente).
   - Aplica en orden todos los db/migrations/NNN_*.sql.
-  - Con --with-test-user agrega db/seed-user-prueba.sql; sin la bandera lo
+  - Con --with-test-user agrega db/seed-usuario-prueba.sql; sin la bandera lo
     omite.
 
 En Windows se corre desde Git Bash o WSL. Alternativa: pegar el contenido de
@@ -68,7 +68,7 @@ branch nuevo, no encima de la base en uso.
   DATABASE_URL            cadena de conexion (obligatoria).
   DATABASE_SSL            true (por defecto), false (PostgreSQL local sin SSL)
                           o no-verify (escape de ultimo recurso).
-  SESSION_SECRET          firma la cookie de session; obligatoria en produccion.
+  SESSION_SECRET          firma la cookie de sesion; obligatoria en produccion.
   JWT_SECRET              firma el access token; obligatoria en produccion y
                           de al menos 32 caracteres.
   ACCESS_TOKEN_TTL        duracion del access token (15m por defecto).
@@ -138,16 +138,16 @@ src/bo/. No hay que registrar nada en el codigo: alcanza con estos pasos.
        FROM perfil pf
        JOIN clase c ON c.nombre = 'Saludo'
        JOIN metodo m ON m.clase_id = c.id AND m.nombre = 'hola'
-       WHERE pf.nombre_perfil = 'Superuser'
+       WHERE pf.nombre_perfil = 'Superusuario'
        ON CONFLICT DO NOTHING;
 
-  c) Recargar permissions sin reiniciar (requiere Superuser):
+  c) Recargar permisos sin reiniciar (requiere Superusuario):
 
        POST /api/execute
        { "subsystem": "Security", "class": "Admin",
          "method": "reloadPermissions", "params": [] }
 
-     O reiniciar el servidor: al arrancar carga permissions y redescubre src/bo/.
+     O reiniciar el servidor: al arrancar carga permisos y redescubre src/bo/.
 
   d) Invocar el BO:
 
@@ -156,7 +156,7 @@ src/bo/. No hay que registrar nada en el codigo: alcanza con estos pasos.
          "params": ["Ana"] }
 
      Respuestas: 200 con el resultado; 400 si la forma es invalida; 401 sin
-     session y sin permiso publico; 403 con session pero sin permiso; 501 si la
+     sesion y sin permiso publico; 403 con sesion pero sin permiso; 501 si la
      clase o el metodo no existen; 500 si el BO tiene un error propio.
 
 
@@ -179,17 +179,17 @@ datos. Debe terminar con "PAYROLL E2E OK".
     entre instancias. Para produccion conviene un store en PostgreSQL
     (connect-pg-simple). Mientras tanto, desplegar una sola instancia.
 
-  - En cada peticion autenticada se consulta el estado actual del user y sus
-    profiles. Una cuenta desactivada o sin profiles deja de autorizar en la
+  - En cada peticion autenticada se consulta el estado actual del usuario y sus
+    perfiles. Una cuenta desactivada o sin perfiles deja de autorizar en la
     siguiente peticion, sin esperar a que expire la cookie.
 
   - El login distingue 401 (credenciales), 403 (cuenta desactivada) y 423
     (bloqueada). El tiempo de respuesta esta igualado, pero el codigo revela
-    que el user existe. Es una decision de usabilidad asumida; si se
+    que el usuario existe. Es una decision de usabilidad asumida; si se
     prefiere no revelarlo, hay que unificar los tres a 401.
 
   - debeCambiarClave bloquea en el backend todos los metodos salvo logout y
     Security/User/cambiarClave. No es solo una advertencia para el front.
 
-  - El user de prueba admin_prueba/Password123 es solo para desarrollo.
+  - El usuario de prueba admin_prueba/Password123 es solo para desarrollo.
     db-setup.sh lo omite sin --with-test-user y aborta si NODE_ENV=production.

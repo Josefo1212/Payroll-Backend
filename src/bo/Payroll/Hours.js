@@ -53,8 +53,8 @@ export class Hours {
   }
 
   async registrar(personaId, fecha, horasNormales, horasExtra = 0, observacion = null) {
-    const userId = this.#req?.session?.userID;
-    if (!userId) {
+    const usuarioId = this.#req?.session?.userID;
+    if (!usuarioId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof personaId !== "string" || personaId.trim() === "") {
@@ -85,7 +85,7 @@ export class Hours {
         normales.toFixed(2),
         extra.toFixed(2),
         observacionLimpia,
-        userId,
+        usuarioId,
       ]);
       return rows[0];
     } catch (error) {
@@ -100,8 +100,8 @@ export class Hours {
   }
 
   async registrarExtra(personaId, fecha, horasExtra, observacion = null) {
-    const userId = this.#req?.session?.userID;
-    if (!userId) {
+    const usuarioId = this.#req?.session?.userID;
+    if (!usuarioId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof personaId !== "string" || personaId.trim() === "") {
@@ -130,7 +130,7 @@ export class Hours {
         fecha,
         extra.toFixed(2),
         observacionLimpia,
-        userId,
+        usuarioId,
       ]);
       return rows[0];
     } catch (error) {

@@ -18,7 +18,7 @@ const EMAIL = "e2e.payroll.001@example.test";
 const CLAVE = "E2eClave123";
 const FECHA_CONTRATO = "2026-01-01";
 const FECHA_HORAS = "2031-03-04";
-const PERIODO = { frecuencia: "SEMANAL", inicio: "2031-03-03", fin: "2031-03-09", descripcion: "E2E payroll semanal" };
+const PERIODO = { frecuencia: "SEMANAL", inicio: "2031-03-03", fin: "2031-03-09", descripcion: "E2E nomina semanal" };
 
 const casos = [];
 const check = (nombre, actual, esperado) => {
@@ -66,12 +66,12 @@ const ejecutar = (cliente, subsystem, clase, method, params = []) =>
   });
 
 const limpiar = async () => {
-  const { rows: users } = await db.query(
-    "SELECT id, persona_id FROM user WHERE username = $1",
+  const { rows: usuarios } = await db.query(
+    "SELECT id, persona_id FROM usuario WHERE username = $1",
     [USERNAME],
   );
-  const user = users[0];
-  let personaId = user?.persona_id ?? null;
+  const usuario = usuarios[0];
+  let personaId = usuario?.persona_id ?? null;
   if (!personaId) {
     const { rows: personas } = await db.query(
       "SELECT id FROM persona WHERE cedula = $1",
@@ -81,19 +81,19 @@ const limpiar = async () => {
   }
 
   const { rows: periodos } = await db.query(
-    `SELECT id FROM periodo_payroll
+    `SELECT id FROM periodo_nomina
       WHERE frecuencia = $1 AND fecha_inicio = $2 AND fecha_fin = $3`,
     [PERIODO.frecuencia, PERIODO.inicio, PERIODO.fin],
   );
 
   for (const periodo of periodos) {
     await db.query(
-      "DELETE FROM detalle_recibo WHERE recibo_pago_id IN (SELECT id FROM recibo_pago WHERE periodo_payroll_id = $1)",
+      "DELETE FROM detalle_recibo WHERE recibo_pago_id IN (SELECT id FROM recibo_pago WHERE periodo_nomina_id = $1)",
       [periodo.id],
     );
-    await db.query("DELETE FROM recibo_pago WHERE periodo_payroll_id = $1", [periodo.id]);
-    await db.query("DELETE FROM novelty WHERE periodo_payroll_id = $1", [periodo.id]);
-    await db.query("DELETE FROM periodo_payroll WHERE id = $1", [periodo.id]);
+    await db.query("DELETE FROM recibo_pago WHERE periodo_nomina_id = $1", [periodo.id]);
+    await db.query("DELETE FROM novedad WHERE periodo_nomina_id = $1", [periodo.id]);
+    await db.query("DELETE FROM periodo_nomina WHERE id = $1", [periodo.id]);
   }
 
   if (personaId) {
@@ -102,7 +102,7 @@ const limpiar = async () => {
       [personaId],
     );
     await db.query("DELETE FROM recibo_pago WHERE persona_id = $1", [personaId]);
-    await db.query("DELETE FROM novelty WHERE persona_id = $1", [personaId]);
+    await db.query("DELETE FROM novedad WHERE persona_id = $1", [personaId]);
     await db.query("DELETE FROM concepto_persona WHERE persona_id = $1", [personaId]);
     await db.query("DELETE FROM afiliacion_ley WHERE persona_id = $1", [personaId]);
     await db.query("DELETE FROM registro_horas WHERE persona_id = $1", [personaId]);
@@ -118,10 +118,10 @@ const limpiar = async () => {
     await db.query("DELETE FROM contrato WHERE persona_id = $1", [personaId]);
   }
 
-  if (user) {
-    await db.query("DELETE FROM refresh_token WHERE user_id = $1", [user.id]);
-    await db.query("DELETE FROM user_perfil WHERE user_id = $1", [user.id]);
-    await db.query("DELETE FROM user WHERE id = $1", [user.id]);
+  if (usuario) {
+    await db.query("DELETE FROM refresh_token WHERE usuario_id = $1", [usuario.id]);
+    await db.query("DELETE FROM usuario_perfil WHERE usuario_id = $1", [usuario.id]);
+    await db.query("DELETE FROM usuario WHERE id = $1", [usuario.id]);
   }
 
   if (personaId) {
@@ -140,7 +140,7 @@ let reciboId = null;
 
 try {
   const choque = await db.query(
-    `SELECT descripcion FROM periodo_payroll
+    `SELECT descripcion FROM periodo_nomina
       WHERE frecuencia = $1 AND fecha_inicio = $2 AND fecha_fin = $3`,
     [PERIODO.frecuencia, PERIODO.inicio, PERIODO.fin],
   );
@@ -168,14 +168,14 @@ try {
   });
   check("login admin_prueba", loginAdmin.status, 200);
 
-  const profiles = await ejecutar(admin, "Security", "User", "listarPerfiles");
-  check("listarPerfiles", profiles.status, 200);
-  const perfilEmpleado = profiles.body.find((perfil) => perfil.nombre === "Empleado");
+  const perfiles = await ejecutar(admin, "Security", "User", "listarPerfiles");
+  check("listarPerfiles", perfiles.status, 200);
+  const perfilEmpleado = perfiles.body.find((perfil) => perfil.nombre === "Empleado");
   check("perfil Empleado existe", Boolean(perfilEmpleado), true);
 
-  const positions = await ejecutar(admin, "Security", "User", "listarCargos");
-  check("listarCargos", positions.status, 200);
-  check("hay positions sembrados", positions.body.length > 0, true);
+  const cargos = await ejecutar(admin, "Security", "User", "listarCargos");
+  check("listarCargos", cargos.status, 200);
+  check("hay cargos sembrados", cargos.body.length > 0, true);
 
   const personas = await ejecutar(admin, "Security", "User", "listarPersonas");
   check("listarPersonas (migración 005)", personas.status, 200);
@@ -184,13 +184,13 @@ try {
     {
       cedula: CEDULA,
       primer_nombre: "E2E",
-      primer_apellido: "Payroll",
+      primer_apellido: "Nomina",
       email: EMAIL,
       username: USERNAME,
       password: CLAVE,
-      profiles: [perfilEmpleado.id],
+      perfiles: [perfilEmpleado.id],
       laboral: {
-        position_id: positions.body[0].id,
+        cargo_id: cargos.body[0].id,
         fecha_inicio: FECHA_CONTRATO,
         tipo_pago: "POR_HORA",
         frecuencia_pago: "SEMANAL",
@@ -345,7 +345,7 @@ try {
   check("una carga de horas", misHoras.body.length, 1);
 } finally {
   await limpiar();
-  check("sin residuos de user", (await db.query("SELECT count(*)::int AS n FROM user WHERE username = $1", [USERNAME])).rows[0].n, 0);
+  check("sin residuos de usuario", (await db.query("SELECT count(*)::int AS n FROM usuario WHERE username = $1", [USERNAME])).rows[0].n, 0);
   await new Promise((resolve) => server.close(resolve));
   await db.pool.end();
 }

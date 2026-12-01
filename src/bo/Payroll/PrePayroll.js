@@ -30,11 +30,11 @@ export class PrePayroll {
   // --- validaciones de borde ----------------------------------------------
 
   #exigirSesion = () => {
-    const userId = this.#req?.session?.userID;
-    if (!userId) {
+    const usuarioId = this.#req?.session?.userID;
+    if (!usuarioId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
-    return userId;
+    return usuarioId;
   };
 
   #validarUuid = (valor, campo) => {
@@ -101,11 +101,11 @@ export class PrePayroll {
 
   // --- carga ---------------------------------------------------------------
 
-  #exigirBorrador = async (db, prePayrollId, { bloquear = false } = {}) => {
+  #exigirBorrador = async (db, preNominaId, { bloquear = false } = {}) => {
     const consulta = bloquear
       ? queries.findPrePayrollByIdForUpdate
       : queries.findPrePayrollById;
-    const { rows } = await db.query(consulta, [prePayrollId]);
+    const { rows } = await db.query(consulta, [preNominaId]);
     const borrador = rows[0];
     if (!borrador) {
       throw new BusinessError("La pre-nómina no existe.", 404);
@@ -147,7 +147,7 @@ export class PrePayroll {
     editable: ORIGENES_EDITABLES.has(fila.origen),
     editada: fila.editada,
     cuotaPrestamoId: fila.cuota_prestamo_id,
-    noveltyId: fila.novelty_id,
+    novedadId: fila.novedad_id,
     conceptoPersonaId: fila.concepto_persona_id,
     parametroAporteId: fila.parametro_aporte_id,
     baseCalculo: fila.base_calculo,
@@ -162,7 +162,7 @@ export class PrePayroll {
   #lineaFinal = (fila) => ({
     conceptoId: fila.concepto_id,
     cuotaPrestamoId: fila.cuota_prestamo_id,
-    noveltyId: fila.novelty_id,
+    novedadId: fila.novedad_id,
     conceptoPersonaId: fila.concepto_persona_id,
     parametroId: fila.parametro_aporte_id,
     baseCalculo: fila.base_calculo == null ? null : new Decimal(fila.base_calculo),
@@ -173,19 +173,19 @@ export class PrePayroll {
   });
 
   // Única forma de respuesta del borrador: la usan generar, ver y guardar.
-  #cargarBorrador = async (db, prePayrollId) => {
-    const borrador = await this.#exigirBorrador(db, prePayrollId);
+  #cargarBorrador = async (db, preNominaId) => {
+    const borrador = await this.#exigirBorrador(db, preNominaId);
 
     const [{ rows: recibos }, { rows: detalles }] = await Promise.all([
-      db.query(queries.findPrePayrollsRecibos, [prePayrollId]),
-      db.query(queries.findPrePayrollDetalle, [prePayrollId]),
+      db.query(queries.findPrePayrollsRecibos, [preNominaId]),
+      db.query(queries.findPrePayrollDetalle, [preNominaId]),
     ]);
 
     const lineasPorRecibo = new Map();
     for (const fila of detalles) {
-      const lineas = lineasPorRecibo.get(fila.pre_payroll_recibo_id) ?? [];
+      const lineas = lineasPorRecibo.get(fila.pre_nomina_recibo_id) ?? [];
       lineas.push(this.#lineaSalida(fila));
-      lineasPorRecibo.set(fila.pre_payroll_recibo_id, lineas);
+      lineasPorRecibo.set(fila.pre_nomina_recibo_id, lineas);
     }
 
     const calc = payrollCalculator;
@@ -199,9 +199,9 @@ export class PrePayroll {
     );
 
     return {
-      prePayroll: {
+      preNomina: {
         id: borrador.id,
-        periodoId: borrador.periodo_payroll_id,
+        periodoId: borrador.periodo_nomina_id,
         periodo: {
           fechaInicio: borrador.fecha_inicio,
           fechaFin: borrador.fecha_fin,
@@ -240,7 +240,7 @@ export class PrePayroll {
   // Genera el borrador del período. No aplica nada: novedades, cuotas,
   // préstamos y el estado del período quedan como estaban.
   async generar(periodoId) {
-    const userId = this.#exigirSesion();
+    const usuarioId = this.#exigirSesion();
     this.#validarUuid(periodoId, "periodoId");
 
     try {
@@ -266,9 +266,9 @@ export class PrePayroll {
 
         const { rows: creadas } = await cliente.query(queries.insertPrePayroll, [
           periodo.id,
-          userId,
+          usuarioId,
         ]);
-        const prePayroll = creadas[0];
+        const preNomina = creadas[0];
 
         for (const contrato of contratos) {
           const { lineas, ...totales } = await writer.construirLineas(
@@ -277,14 +277,14 @@ export class PrePayroll {
             conceptos,
           );
           await writer.escribirReciboBorrador(cliente, {
-            prePayrollId: prePayroll.id,
+            preNominaId: preNomina.id,
             contrato,
             lineas,
             totales,
           });
         }
 
-        return this.#cargarBorrador(cliente, prePayroll.id);
+        return this.#cargarBorrador(cliente, preNomina.id);
       });
     } catch (error) {
       // Carrera entre dos generar: el UNIQUE (periodo_nomina_id) decide.
@@ -298,10 +298,10 @@ export class PrePayroll {
     }
   }
 
-  async ver(prePayrollId) {
+  async ver(preNominaId) {
     this.#exigirSesion();
-    this.#validarUuid(prePayrollId, "prePayrollId");
-    return this.#cargarBorrador(this.#db, prePayrollId);
+    this.#validarUuid(preNominaId, "preNominaId");
+    return this.#cargarBorrador(this.#db, preNominaId);
   }
 
   // Valida el payload completo contra el borrador cargado y devuelve el plan
@@ -311,9 +311,9 @@ export class PrePayroll {
     const lineasPorId = new Map(detalles.map((fila) => [fila.id, fila]));
     const lineasPorRecibo = new Map();
     for (const fila of detalles) {
-      const lineas = lineasPorRecibo.get(fila.pre_payroll_recibo_id) ?? [];
+      const lineas = lineasPorRecibo.get(fila.pre_nomina_recibo_id) ?? [];
       lineas.push(fila);
-      lineasPorRecibo.set(fila.pre_payroll_recibo_id, lineas);
+      lineasPorRecibo.set(fila.pre_nomina_recibo_id, lineas);
     }
 
     const vistos = new Set();
@@ -403,7 +403,7 @@ export class PrePayroll {
 
         const lineaId = this.#validarUuid(linea.id, "id");
         const fila = lineasPorId.get(lineaId);
-        if (!fila || fila.pre_payroll_recibo_id !== reciboId) {
+        if (!fila || fila.pre_nomina_recibo_id !== reciboId) {
           throw new BusinessError("La línea no pertenece a este recibo.", 400);
         }
         if (!ORIGENES_EDITABLES.has(fila.origen)) {
@@ -453,14 +453,14 @@ export class PrePayroll {
 
   // Guarda las líneas editables con semántica de reemplazo y bloqueo
   // optimista por versión.
-  async guardar(prePayrollId, version, payload) {
-    const userId = this.#exigirSesion();
-    this.#validarUuid(prePayrollId, "prePayrollId");
+  async guardar(preNominaId, version, payload) {
+    const usuarioId = this.#exigirSesion();
+    this.#validarUuid(preNominaId, "preNominaId");
     this.#validarVersion(version);
     const recibosEntrada = this.#validarPayload(payload);
 
     return this.#db.transaction(async (cliente) => {
-      const borrador = await this.#exigirBorrador(cliente, prePayrollId, {
+      const borrador = await this.#exigirBorrador(cliente, preNominaId, {
         bloquear: true,
       });
       if (borrador.version !== version) {
@@ -471,7 +471,7 @@ export class PrePayroll {
       }
 
       const { rows: periodos } = await cliente.query(queries.findPeriodoById, [
-        borrador.periodo_payroll_id,
+        borrador.periodo_nomina_id,
       ]);
       const periodo = periodos[0];
       if (!periodo) {
@@ -485,8 +485,8 @@ export class PrePayroll {
       }
 
       const [{ rows: recibos }, { rows: detalles }] = await Promise.all([
-        cliente.query(queries.findPrePayrollsRecibos, [prePayrollId]),
-        cliente.query(queries.findPrePayrollDetalle, [prePayrollId]),
+        cliente.query(queries.findPrePayrollsRecibos, [preNominaId]),
+        cliente.query(queries.findPrePayrollDetalle, [preNominaId]),
       ]);
 
       const planes = await this.#planificarGuardado(
@@ -535,11 +535,11 @@ export class PrePayroll {
 
       // La ley se recalcula con la tasa congelada, sobre la base que quedó.
       const { rows: trasEdicion } = await cliente.query(queries.findPrePayrollDetalle, [
-        prePayrollId,
+        preNominaId,
       ]);
       const lineasPorRecibo = new Map();
       for (const fila of trasEdicion) {
-        const lineas = lineasPorRecibo.get(fila.pre_payroll_recibo_id) ?? [];
+        const lineas = lineasPorRecibo.get(fila.pre_nomina_recibo_id) ?? [];
         lineas.push({
           id: fila.id,
           origen: fila.origen,
@@ -550,7 +550,7 @@ export class PrePayroll {
             fila.tasa_aplicada == null ? null : new Decimal(fila.tasa_aplicada),
           monto: new Decimal(fila.monto),
         });
-        lineasPorRecibo.set(fila.pre_payroll_recibo_id, lineas);
+        lineasPorRecibo.set(fila.pre_nomina_recibo_id, lineas);
       }
 
       for (const plan of planes) {
@@ -572,13 +572,13 @@ export class PrePayroll {
 
       // Totales del servidor sobre las líneas finales (la ley pudo cambiar).
       const { rows: finales } = await cliente.query(queries.findPrePayrollDetalle, [
-        prePayrollId,
+        preNominaId,
       ]);
       const totalesPorRecibo = new Map();
       for (const fila of finales) {
-        const lineas = totalesPorRecibo.get(fila.pre_payroll_recibo_id) ?? [];
+        const lineas = totalesPorRecibo.get(fila.pre_nomina_recibo_id) ?? [];
         lineas.push({ tipoConcepto: fila.tipo_concepto, monto: new Decimal(fila.monto) });
-        totalesPorRecibo.set(fila.pre_payroll_recibo_id, lineas);
+        totalesPorRecibo.set(fila.pre_nomina_recibo_id, lineas);
       }
 
       for (const plan of planes) {
@@ -591,57 +591,57 @@ export class PrePayroll {
         ]);
       }
 
-      await cliente.query(queries.touchPrePayroll, [prePayrollId, userId]);
+      await cliente.query(queries.touchPrePayroll, [preNominaId, usuarioId]);
 
-      return this.#cargarBorrador(cliente, prePayrollId);
+      return this.#cargarBorrador(cliente, preNominaId);
     });
   }
 
   // Borra el borrador y, por ON DELETE CASCADE, sus recibos y líneas. No toca
   // el período ni las novedades/cuotas: el borrador nunca las modificó.
-  async eliminar(prePayrollId) {
+  async eliminar(preNominaId) {
     this.#exigirSesion();
-    this.#validarUuid(prePayrollId, "prePayrollId");
+    this.#validarUuid(preNominaId, "preNominaId");
 
     return this.#db.transaction(async (cliente) => {
-      const inicial = await this.#exigirBorrador(cliente, prePayrollId);
+      const inicial = await this.#exigirBorrador(cliente, preNominaId);
       // Orden de bloqueo período -> borrador, igual que confirmar y procesar.
-      await this.#exigirPeriodoBorrador(cliente, inicial.periodo_payroll_id, {
+      await this.#exigirPeriodoBorrador(cliente, inicial.periodo_nomina_id, {
         bloquear: true,
         accion: "eliminar",
       });
-      await this.#exigirBorrador(cliente, prePayrollId, { bloquear: true });
+      await this.#exigirBorrador(cliente, preNominaId, { bloquear: true });
 
-      const { rows } = await cliente.query(queries.deletePrePayroll, [prePayrollId]);
+      const { rows } = await cliente.query(queries.deletePrePayroll, [preNominaId]);
       const eliminada = rows[0];
       return {
         eliminada: true,
-        prePayrollId: eliminada.id,
-        periodoId: eliminada.periodo_payroll_id,
+        preNominaId: eliminada.id,
+        periodoId: eliminada.periodo_nomina_id,
       };
     });
   }
 
   // Convierte el borrador en la nómina final del período. Transacción única:
   // si algo falla, el período sigue en BORRADOR y el borrador sigue ahí.
-  async confirmar(prePayrollId, version) {
-    const userId = this.#exigirSesion();
-    this.#validarUuid(prePayrollId, "prePayrollId");
+  async confirmar(preNominaId, version) {
+    const usuarioId = this.#exigirSesion();
+    this.#validarUuid(preNominaId, "preNominaId");
     this.#validarVersion(version);
 
     try {
       return await this.#db.transaction(async (cliente) => {
-        const inicial = await this.#exigirBorrador(cliente, prePayrollId);
+        const inicial = await this.#exigirBorrador(cliente, preNominaId);
 
         // 1. bloquear el período y validar estado (orden período -> borrador).
         const periodo = await this.#exigirPeriodoBorrador(
           cliente,
-          inicial.periodo_payroll_id,
+          inicial.periodo_nomina_id,
           { bloquear: true, accion: "confirmar" },
         );
 
         // 2. bloquear el borrador y validar la versión antes de escribir.
-        const borrador = await this.#exigirBorrador(cliente, prePayrollId, {
+        const borrador = await this.#exigirBorrador(cliente, preNominaId, {
           bloquear: true,
         });
         if (borrador.version !== version) {
@@ -652,21 +652,21 @@ export class PrePayroll {
         }
 
         // 3. guardas: lo que se agregó después de generar quedaría fuera.
-        const [{ rows: noveltiesFuera }, { rows: cuotasFuera }] = await Promise.all([
+        const [{ rows: novedadesFuera }, { rows: cuotasFuera }] = await Promise.all([
           cliente.query(queries.findNoveltyesAprobadasFueraDelBorrador, [
             periodo.id,
-            prePayrollId,
+            preNominaId,
           ]),
           cliente.query(queries.findCuotasPendientesFueraDelBorrador, [
             aFechaISO(periodo.fecha_fin),
-            prePayrollId,
+            preNominaId,
           ]),
         ]);
 
-        const totalNoveltyes = noveltiesFuera[0]?.total ?? 0;
+        const totalNoveltyes = novedadesFuera[0]?.total ?? 0;
         if (totalNoveltyes > 0) {
           const etiqueta =
-            totalNoveltyes === 1 ? "novelty aprobada" : "novelties aprobadas";
+            totalNoveltyes === 1 ? "novedad aprobada" : "novedades aprobadas";
           throw new BusinessError(
             `Hay ${totalNoveltyes} ${etiqueta} después de generar la pre-nómina; vuelve a generarla.`,
             409,
@@ -683,14 +683,14 @@ export class PrePayroll {
 
         // 4. escribir un recibo_pago por recibo del borrador, con sus líneas.
         const [{ rows: recibos }, { rows: detalles }] = await Promise.all([
-          cliente.query(queries.findPrePayrollsRecibos, [prePayrollId]),
-          cliente.query(queries.findPrePayrollDetalle, [prePayrollId]),
+          cliente.query(queries.findPrePayrollsRecibos, [preNominaId]),
+          cliente.query(queries.findPrePayrollDetalle, [preNominaId]),
         ]);
         const lineasPorRecibo = new Map();
         for (const fila of detalles) {
-          const lineas = lineasPorRecibo.get(fila.pre_payroll_recibo_id) ?? [];
+          const lineas = lineasPorRecibo.get(fila.pre_nomina_recibo_id) ?? [];
           lineas.push(this.#lineaFinal(fila));
-          lineasPorRecibo.set(fila.pre_payroll_recibo_id, lineas);
+          lineasPorRecibo.set(fila.pre_nomina_recibo_id, lineas);
         }
 
         const writer = new PayrollWriter(cliente);
@@ -717,10 +717,10 @@ export class PrePayroll {
         }
 
         // 5. marcar POR ID: no toca una novedad/cuota agregada después.
-        const noveltyIds = [
-          ...new Set(detalles.map((fila) => fila.novelty_id).filter(Boolean)),
+        const novedadIds = [
+          ...new Set(detalles.map((fila) => fila.novedad_id).filter(Boolean)),
         ];
-        for (const id of noveltyIds) {
+        for (const id of novedadIds) {
           await cliente.query(queries.marcarNoveltyAplicadaPorId, [id]);
         }
 
@@ -740,18 +740,18 @@ export class PrePayroll {
         // 6. cerrar el período y borrar el borrador en la misma transacción.
         const { rows: actualizado } = await cliente.query(
           queries.updatePeriodoEstado,
-          [periodo.id, "PROCESADO", userId, new Date()],
+          [periodo.id, "PROCESADO", usuarioId, new Date()],
         );
 
-        await cliente.query(queries.deletePrePayroll, [prePayrollId]);
+        await cliente.query(queries.deletePrePayroll, [preNominaId]);
 
         return {
           periodo: { id: actualizado[0].id, estado: actualizado[0].estado },
           recibos: recibosFinales,
-          noveltiesAplicadas: noveltyIds.length,
+          novedadesAplicadas: novedadIds.length,
           cuotasDescontadas: cuotaIds.length,
           prestamosPagados: prestamosPagados.length,
-          prePayrollEliminada: true,
+          preNominaEliminada: true,
         };
       });
     } catch (error) {

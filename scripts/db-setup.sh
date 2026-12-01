@@ -39,7 +39,7 @@ fi
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
   echo "Falta DATABASE_URL. Exportala antes de correr el script:" >&2
-  echo "  DATABASE_URL=postgresql://user:clave@host:5432/base $0" >&2
+  echo "  DATABASE_URL=postgresql://usuario:clave@host:5432/base $0" >&2
   exit 1
 fi
 
@@ -73,7 +73,7 @@ aplicar() {
 # init.sql crea todas las tablas; sobre una base con esquema ya creado fallaría
 # (CREATE TABLE existing). Se detecta por `usuario` (existe en todo el modelo) y
 # se salta para que el script sea repetible.
-if tabla_existe user; then
+if tabla_existe usuario; then
   echo "El esquema ya está aplicado (db/init.sql): se salta."
 else
   aplicar "db/init.sql"
@@ -99,10 +99,10 @@ fi
 # El usuario de prueba solo con --with-test-user.
 
 if [[ "$CON_TEST_USER" == true ]]; then
-  echo "Con --with-test-user: se agrega el user de prueba (solo desarrollo)."
-  aplicar "db/seed-user-prueba.sql"
+  echo "Con --with-test-user: se agrega el usuario de prueba (solo desarrollo)."
+  aplicar "db/seed-usuario-prueba.sql"
 else
-  echo "Sin --with-test-user: se omite db/seed-user-prueba.sql."
+  echo "Sin --with-test-user: se omite db/seed-usuario-prueba.sql."
 fi
 
 echo "Listo. Base de datos al día."

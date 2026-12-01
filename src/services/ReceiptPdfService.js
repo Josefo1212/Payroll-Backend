@@ -347,5 +347,5 @@ class ReceiptPdfService {
   };
 }
 
-export const receiptPdfService = new ReceiptPdfService();
+export const reciboPdfService = new ReceiptPdfService();
 export { ReceiptPdfService };

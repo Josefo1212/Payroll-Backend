@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { queries } from "./loader.js";
 import { BusinessError } from "../../errors/BusinessError.js";
-import { esSuperuser, userIdDeSesion } from "./_scope.js";
+import { esSuperusuario, usuarioIdDeSesion } from "./_scope.js";
 import { aFechaISO, esFechaISOValida } from "./_dates.js";
 import { emailService, sanearError } from "../../services/EmailService.js";
 import { emailWorker } from "../../services/EmailWorker.js";
@@ -275,7 +275,7 @@ class Email {
   // después). Respeta la idempotencia por referencia y estado.
   async encolarRecibosPeriodo(periodoId) {
     exigirUuid(periodoId, "periodoId");
-    const creadoPor = userIdDeSesion(this.req);
+    const creadoPor = usuarioIdDeSesion(this.req);
     const { rows: recibos } = await this.db.query(
       queries.findRecibosParaEmailPorPeriodo,
       [periodoId],
@@ -347,8 +347,8 @@ class Email {
   }
 
   async enviarPrueba(destinatario) {
-    if (!esSuperuser(this.req)) {
-      throw new BusinessError("Solo un Superuser puede enviar emails de prueba.", 403);
+    if (!esSuperusuario(this.req)) {
+      throw new BusinessError("Solo un Superusuario puede enviar emails de prueba.", 403);
     }
     const email = validarEmail(destinatario);
     const texto =
@@ -437,26 +437,26 @@ class Email {
     }
   }
 
-  async enviarEmailDespido(terminationId, nota = null) {
-    exigirUuid(terminationId, "terminationId");
-    const creadoPor = userIdDeSesion(this.req);
-    const { rows } = await this.db.query(queries.findDespidoParaEmail, [terminationId]);
-    const termination = rows[0];
-    if (!termination) {
-      throw new BusinessError("El termination no existe.", 404);
+  async enviarEmailDespido(despidoId, nota = null) {
+    exigirUuid(despidoId, "despidoId");
+    const creadoPor = usuarioIdDeSesion(this.req);
+    const { rows } = await this.db.query(queries.findDespidoParaEmail, [despidoId]);
+    const despido = rows[0];
+    if (!despido) {
+      throw new BusinessError("El despido no existe.", 404);
     }
-    const destinatario = validarEmail(termination.email, { opcional: true });
+    const destinatario = validarEmail(despido.email, { opcional: true });
     if (!destinatario) {
       throw new BusinessError("La persona no tiene un email válido.", 400);
     }
 
-    const nombre = [termination.primer_nombre, termination.primer_apellido]
+    const nombre = [despido.primer_nombre, despido.primer_apellido]
       .filter(Boolean)
       .join(" ");
     const mensaje = plantillaEmailService.construir("DESPIDO", {
       nombre,
-      motivo: termination.motivo,
-      fecha: termination.fecha_termination,
+      motivo: despido.motivo,
+      fecha: despido.fecha_despido,
       nota,
       contacto: process.env.EMPRESA_CONTACTO_RRHH || "Departamento de Recursos Humanos",
     });
@@ -464,12 +464,12 @@ class Email {
     // con estadoPorReferencia('DESPIDO', [despidoId]) y no se duplica el aviso.
     const { rows: previos } = await this.db.query(queries.emailsPorReferencia, [
       "DESPIDO",
-      [terminationId],
+      [despidoId],
     ]);
     const vigente = previos.find((previo) => previo.estado !== "FALLIDO");
     if (vigente) {
       return {
-        id: terminationId,
+        id: despidoId,
         notificacionId: vigente.id,
         destinatario: vigente.destinatario ?? destinatario,
         asunto: vigente.asunto ?? mensaje.asunto,
@@ -486,8 +486,8 @@ class Email {
           asunto: mensaje.asunto,
           cuerpo: mensaje.texto,
           referenciaTipo: "DESPIDO",
-          referenciaId: terminationId,
-          personaId: termination.persona_id,
+          referenciaId: despidoId,
+          personaId: despido.persona_id,
           creadoPor,
         },
         null,
@@ -497,7 +497,7 @@ class Email {
         throw new BusinessError("No se pudo encolar el email.", 409);
       }
       return {
-        id: terminationId,
+        id: despidoId,
         notificacionId: typeof notificacionId === "string" ? notificacionId : null,
         destinatario,
         asunto: mensaje.asunto,

@@ -14,7 +14,7 @@ const startServer = async () => {
 
   } catch (error) {
     console.error(
-      "Fallo al cargar permissions. El servidor no arranca:",
+      "Fallo al cargar permisos. El servidor no arranca:",
       datosSegurosDeError(error),
     );
     process.exit(1);

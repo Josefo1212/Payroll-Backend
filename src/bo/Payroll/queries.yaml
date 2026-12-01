@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------------------
 findPersonaByUsuario: |
   SELECT persona_id
-  FROM user
+  FROM usuario
   WHERE id = $1
 
 # ---------------------------------------------------------------------------
@@ -13,61 +13,61 @@ findPersonaByUsuario: |
 # ---------------------------------------------------------------------------
 findAllCargosTarifa: |
   SELECT id, nombre, descripcion, valor_hora_base, activo
-  FROM position
+  FROM cargo
   WHERE activo
   ORDER BY nombre
 
 findCargoById: |
   SELECT id, nombre, valor_hora_base, activo
-  FROM position
+  FROM cargo
   WHERE id = $1
 
 updateCargoValorHora: |
-  UPDATE position
+  UPDATE cargo
      SET valor_hora_base = $1
    WHERE id = $2
    RETURNING id, nombre, valor_hora_base
 
 findAllCargosAdmin: |
   SELECT c.id, c.nombre, c.descripcion, c.valor_hora_base, c.activo,
-         (SELECT COUNT(*) FROM contrato ct WHERE ct.position_id = c.id) AS contratos,
+         (SELECT COUNT(*) FROM contrato ct WHERE ct.cargo_id = c.id) AS contratos,
          (SELECT COUNT(*) FROM contrato ct
-           WHERE ct.position_id = c.id AND ct.estado = 'VIGENTE') AS contratos_activos
-    FROM position c
+           WHERE ct.cargo_id = c.id AND ct.estado = 'VIGENTE') AS contratos_activos
+    FROM cargo c
    ORDER BY c.activo DESC, c.nombre
 
 findCargoAdminById: |
   SELECT c.id, c.nombre, c.descripcion, c.valor_hora_base, c.activo,
-         (SELECT COUNT(*) FROM contrato ct WHERE ct.position_id = c.id) AS contratos,
+         (SELECT COUNT(*) FROM contrato ct WHERE ct.cargo_id = c.id) AS contratos,
          (SELECT COUNT(*) FROM contrato ct
-           WHERE ct.position_id = c.id AND ct.estado = 'VIGENTE') AS contratos_activos
-    FROM position c
+           WHERE ct.cargo_id = c.id AND ct.estado = 'VIGENTE') AS contratos_activos
+    FROM cargo c
    WHERE c.id = $1
 
 findCargoByNombre: |
   SELECT id, nombre
-    FROM position
+    FROM cargo
    WHERE LOWER(nombre) = LOWER($1)
 
 findCargoByNombreExcepto: |
   SELECT id, nombre
-    FROM position
+    FROM cargo
    WHERE LOWER(nombre) = LOWER($1)
      AND id <> $2
 
 insertCargo: |
-  INSERT INTO position (nombre, descripcion, valor_hora_base, activo)
+  INSERT INTO cargo (nombre, descripcion, valor_hora_base, activo)
   VALUES ($1, $2, $3, true)
   RETURNING id, nombre, descripcion, valor_hora_base, activo
 
 updateCargo: |
-  UPDATE position
+  UPDATE cargo
      SET nombre = $1, descripcion = $2, valor_hora_base = $3
    WHERE id = $4
   RETURNING id, nombre, descripcion, valor_hora_base, activo
 
 updateCargoActivo: |
-  UPDATE position
+  UPDATE cargo
      SET activo = $1
    WHERE id = $2
   RETURNING id, nombre, descripcion, valor_hora_base, activo
@@ -77,7 +77,7 @@ updateCargoActivo: |
 # ---------------------------------------------------------------------------
 findPeriodoNoBorradorPorFecha: |
   SELECT id, estado
-  FROM periodo_payroll
+  FROM periodo_nomina
   WHERE estado <> 'BORRADOR'
     AND $1::date BETWEEN fecha_inicio AND fecha_fin
   LIMIT 1
@@ -223,21 +223,21 @@ findRecurrentesVigentesPorPersona: |
 # Noveltyes
 # ---------------------------------------------------------------------------
 insertNovelty: |
-  INSERT INTO novelty
-    (persona_id, concepto_id, periodo_payroll_id, fecha, cantidad, monto,
+  INSERT INTO novedad
+    (persona_id, concepto_id, periodo_nomina_id, fecha, cantidad, monto,
      estado, observacion, registrado_por)
   VALUES ($1, $2, $3, $4, $5, $6, 'PENDIENTE', $7, $8)
-  RETURNING id, persona_id, concepto_id, periodo_payroll_id, fecha,
+  RETURNING id, persona_id, concepto_id, periodo_nomina_id, fecha,
             cantidad, monto, estado, observacion, created_at
 
 findNoveltyById: |
-  SELECT id, persona_id, concepto_id, periodo_payroll_id, fecha,
+  SELECT id, persona_id, concepto_id, periodo_nomina_id, fecha,
          cantidad, monto, estado, observacion
-  FROM novelty
+  FROM novedad
   WHERE id = $1
 
 aprobarNovelty: |
-  UPDATE novelty
+  UPDATE novedad
      SET estado = 'APROBADA',
          aprobado_por = $2
    WHERE id = $1
@@ -245,7 +245,7 @@ aprobarNovelty: |
   RETURNING id, estado
 
 rechazarNovelty: |
-  UPDATE novelty
+  UPDATE novedad
      SET estado = 'RECHAZADA',
          aprobado_por = $2
    WHERE id = $1
@@ -253,39 +253,39 @@ rechazarNovelty: |
   RETURNING id, estado
 
 findNoveltyesPorPeriodo: |
-  SELECT n.id, n.persona_id, n.concepto_id, n.periodo_payroll_id, n.fecha,
+  SELECT n.id, n.persona_id, n.concepto_id, n.periodo_nomina_id, n.fecha,
          n.cantidad, n.monto, n.estado, n.observacion,
          p.cedula, p.primer_nombre, p.primer_apellido,
          co.codigo, co.nombre_concepto, co.tipo_concepto, co.categoria, co.unidad
-  FROM novelty n
+  FROM novedad n
   JOIN persona p ON p.id = n.persona_id
   JOIN concepto co ON co.id = n.concepto_id
-  WHERE n.periodo_payroll_id = $1
+  WHERE n.periodo_nomina_id = $1
   ORDER BY p.primer_apellido, p.primer_nombre, n.fecha
 
 findNoveltyesAprobadasPorPersona: |
   SELECT n.id, n.concepto_id, n.cantidad, n.monto, n.fecha,
          co.codigo, co.nombre_concepto, co.tipo_concepto, co.categoria,
          co.unidad, co.afecta_base_ley
-  FROM novelty n
+  FROM novedad n
   JOIN concepto co ON co.id = n.concepto_id
   WHERE n.persona_id = $1
-    AND n.periodo_payroll_id = $2
+    AND n.periodo_nomina_id = $2
     AND n.estado = 'APROBADA'
   ORDER BY n.fecha
 
 marcarNoveltyesAplicadas: |
-  UPDATE novelty
+  UPDATE novedad
      SET estado = 'APLICADA'
-   WHERE periodo_payroll_id = $1
+   WHERE periodo_nomina_id = $1
      AND persona_id = $2
      AND estado = 'APROBADA'
   RETURNING id
 
 revertirNoveltyesAplicadas: |
-  UPDATE novelty
+  UPDATE novedad
      SET estado = 'APROBADA'
-   WHERE periodo_payroll_id = $1
+   WHERE periodo_nomina_id = $1
      AND estado = 'APLICADA'
   RETURNING id
 
@@ -393,7 +393,7 @@ revertirCuotasDelPeriodo: |
      SELECT d.cuota_prestamo_id
      FROM detalle_recibo d
      JOIN recibo_pago r ON r.id = d.recibo_pago_id
-     WHERE r.periodo_payroll_id = $1
+     WHERE r.periodo_nomina_id = $1
        AND d.cuota_prestamo_id IS NOT NULL
    )
   RETURNING id
@@ -402,7 +402,7 @@ revertirCuotasDelPeriodo: |
 # Períodos
 # ---------------------------------------------------------------------------
 insertPeriodo: |
-  INSERT INTO periodo_payroll
+  INSERT INTO periodo_nomina
     (fecha_inicio, fecha_fin, frecuencia, estado, descripcion)
   VALUES ($1, $2, $3, 'BORRADOR', $4)
   RETURNING id, fecha_inicio, fecha_fin, frecuencia, estado, descripcion,
@@ -411,14 +411,14 @@ insertPeriodo: |
 findPeriodoById: |
   SELECT p.id, p.fecha_inicio, p.fecha_fin, p.frecuencia, p.estado,
          p.descripcion, p.procesado_por, p.fecha_proceso, p.created_at,
-         pn.id AS pre_payroll_id, pn.version AS pre_payroll_version
-  FROM periodo_payroll p
-  LEFT JOIN pre_payroll pn ON pn.periodo_payroll_id = p.id
+         pn.id AS pre_nomina_id, pn.version AS pre_nomina_version
+  FROM periodo_nomina p
+  LEFT JOIN pre_nomina pn ON pn.periodo_nomina_id = p.id
   WHERE p.id = $1
 
 findPeriodoPorFechas: |
   SELECT id, fecha_inicio, fecha_fin, frecuencia, estado
-  FROM periodo_payroll
+  FROM periodo_nomina
   WHERE frecuencia = $1
     AND fecha_inicio = $2
     AND fecha_fin = $3
@@ -426,22 +426,22 @@ findPeriodoPorFechas: |
 listarPeriodos: |
   SELECT p.id, p.fecha_inicio, p.fecha_fin, p.frecuencia, p.estado,
          p.descripcion, p.procesado_por, p.fecha_proceso, p.created_at,
-         pn.id AS pre_payroll_id, pn.version AS pre_payroll_version
-  FROM periodo_payroll p
-  LEFT JOIN pre_payroll pn ON pn.periodo_payroll_id = p.id
+         pn.id AS pre_nomina_id, pn.version AS pre_nomina_version
+  FROM periodo_nomina p
+  LEFT JOIN pre_nomina pn ON pn.periodo_nomina_id = p.id
   ORDER BY p.fecha_inicio DESC
 
 resumenPeriodo: |
   SELECT p.id, p.fecha_inicio, p.fecha_fin, p.frecuencia, p.estado,
          p.descripcion, p.procesado_por, p.fecha_proceso, p.created_at,
-         pn.id AS pre_payroll_id, pn.version AS pre_payroll_version,
+         pn.id AS pre_nomina_id, pn.version AS pre_nomina_version,
          COUNT(r.id) FILTER (WHERE r.estado <> 'ANULADO') AS personas,
          COALESCE(SUM(r.total_asignaciones) FILTER (WHERE r.estado <> 'ANULADO'), 0) AS total_asignaciones,
          COALESCE(SUM(r.total_deducciones) FILTER (WHERE r.estado <> 'ANULADO'), 0) AS total_deducciones,
          COALESCE(SUM(r.monto_total) FILTER (WHERE r.estado <> 'ANULADO'), 0) AS total_neto
-  FROM periodo_payroll p
-  LEFT JOIN pre_payroll pn ON pn.periodo_payroll_id = p.id
-  LEFT JOIN recibo_pago r ON r.periodo_payroll_id = p.id
+  FROM periodo_nomina p
+  LEFT JOIN pre_nomina pn ON pn.periodo_nomina_id = p.id
+  LEFT JOIN recibo_pago r ON r.periodo_nomina_id = p.id
   WHERE p.id = $1
   GROUP BY p.id, pn.id
 
@@ -452,7 +452,7 @@ resumenPorConcepto: |
   FROM detalle_recibo d
   JOIN concepto co ON co.id = d.concepto_id
   JOIN recibo_pago r ON r.id = d.recibo_pago_id
-  WHERE r.periodo_payroll_id = $1
+  WHERE r.periodo_nomina_id = $1
     AND r.estado <> 'ANULADO'
   GROUP BY co.codigo, co.nombre_concepto, co.tipo_concepto, co.categoria
   ORDER BY CASE co.tipo_concepto
@@ -466,15 +466,15 @@ resumenPorConcepto: |
 listarPeriodosConTotales: |
   SELECT p.id, p.fecha_inicio, p.fecha_fin, p.frecuencia, p.estado,
          p.descripcion, p.procesado_por, p.fecha_proceso, p.created_at,
-         pn.id AS pre_payroll_id, pn.version AS pre_payroll_version,
+         pn.id AS pre_nomina_id, pn.version AS pre_nomina_version,
          COUNT(r.id) FILTER (WHERE r.estado <> 'ANULADO') AS personas,
          COALESCE(SUM(r.total_asignaciones) FILTER (WHERE r.estado <> 'ANULADO'), 0) AS total_asignaciones,
          COALESCE(SUM(r.total_deducciones) FILTER (WHERE r.estado <> 'ANULADO'), 0) AS total_deducciones,
          COALESCE(SUM(r.monto_total) FILTER (WHERE r.estado <> 'ANULADO'), 0) AS total_neto,
          COALESCE(SUM(pat.total), 0) AS total_aporte_patronal
-  FROM periodo_payroll p
-  LEFT JOIN pre_payroll pn ON pn.periodo_payroll_id = p.id
-  LEFT JOIN recibo_pago r ON r.periodo_payroll_id = p.id
+  FROM periodo_nomina p
+  LEFT JOIN pre_nomina pn ON pn.periodo_nomina_id = p.id
+  LEFT JOIN recibo_pago r ON r.periodo_nomina_id = p.id
   LEFT JOIN LATERAL (
     SELECT SUM(d.monto) AS total
     FROM detalle_recibo d
@@ -486,7 +486,7 @@ listarPeriodosConTotales: |
   ORDER BY p.fecha_inicio DESC
 
 updatePeriodoEstado: |
-  UPDATE periodo_payroll
+  UPDATE periodo_nomina
      SET estado = $2,
          procesado_por = COALESCE($3, procesado_por),
          fecha_proceso = COALESCE($4, fecha_proceso)
@@ -494,7 +494,7 @@ updatePeriodoEstado: |
   RETURNING id, estado, procesado_por, fecha_proceso
 
 findContratosVigentesPorFrecuencia: |
-  SELECT c.id AS contrato_id, c.persona_id, c.position_id, c.tipo_pago,
+  SELECT c.id AS contrato_id, c.persona_id, c.cargo_id, c.tipo_pago,
          c.frecuencia_pago, c.horas_semanales, c.fecha_inicio, c.fecha_fin,
          p.cedula, p.primer_nombre, p.primer_apellido,
          cs.monto AS monto_salario
@@ -514,7 +514,7 @@ findContratosVigentesPorFrecuencia: |
     AND (c.fecha_fin IS NULL OR c.fecha_fin >= $1)
     AND (
       c.estado = 'VIGENTE'
-      -- Un termination a mitad de período cierra el contrato con fecha_fin dentro
+      -- Un despido a mitad de período cierra el contrato con fecha_fin dentro
       -- del período: esa persona todavía se paga en esta nómina.
       OR (c.estado = 'FINALIZADO' AND c.fecha_fin BETWEEN $1 AND $2)
     )
@@ -542,15 +542,15 @@ findAfiliacionesVigentesPorPersona: |
 
 insertRecibo: |
   INSERT INTO recibo_pago
-    (persona_id, periodo_payroll_id, contrato_id, fecha_emision,
+    (persona_id, periodo_nomina_id, contrato_id, fecha_emision,
      total_asignaciones, total_deducciones, monto_total, estado)
   VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDIENTE')
-  RETURNING id, persona_id, periodo_payroll_id, total_asignaciones,
+  RETURNING id, persona_id, periodo_nomina_id, total_asignaciones,
             total_deducciones, monto_total, estado
 
 insertDetalleRecibo: |
   INSERT INTO detalle_recibo
-    (recibo_pago_id, concepto_id, cuota_prestamo_id, novelty_id,
+    (recibo_pago_id, concepto_id, cuota_prestamo_id, novedad_id,
      concepto_persona_id, parametro_aporte_id, base_calculo,
      tasa_aplicada, cantidad_unidades, monto)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -572,12 +572,12 @@ pagarRecibosPeriodo: |
          ),
          referencia_pago = $5,
          pagado_por = $6
-   WHERE r.periodo_payroll_id = $1
+   WHERE r.periodo_nomina_id = $1
      AND r.estado = 'PENDIENTE'
   RETURNING id
 
 findRecibosParaEmailPorPeriodo: |
-  SELECT r.id, r.persona_id, r.periodo_payroll_id, r.contrato_id,
+  SELECT r.id, r.persona_id, r.periodo_nomina_id, r.contrato_id,
          r.fecha_emision, r.total_asignaciones, r.total_deducciones,
          r.monto_total, r.estado, r.fecha_pago, r.metodo_pago,
          r.referencia_pago, r.cuenta_bancaria_id, r.pagado_por,
@@ -585,38 +585,38 @@ findRecibosParaEmailPorPeriodo: |
          pn.fecha_inicio, pn.fecha_fin, pn.frecuencia, pn.descripcion
   FROM recibo_pago r
   JOIN persona p ON p.id = r.persona_id
-  JOIN periodo_payroll pn ON pn.id = r.periodo_payroll_id
-  WHERE r.periodo_payroll_id = $1
+  JOIN periodo_nomina pn ON pn.id = r.periodo_nomina_id
+  WHERE r.periodo_nomina_id = $1
     AND r.estado = 'PAGADO'
   ORDER BY p.primer_apellido, p.primer_nombre, r.id
 
 deleteDetallesPorPeriodo: |
   DELETE FROM detalle_recibo
    WHERE recibo_pago_id IN (
-     SELECT id FROM recibo_pago WHERE periodo_payroll_id = $1
+     SELECT id FROM recibo_pago WHERE periodo_nomina_id = $1
    )
 
 deleteRecibosPorPeriodo: |
   DELETE FROM recibo_pago
-   WHERE periodo_payroll_id = $1
+   WHERE periodo_nomina_id = $1
   RETURNING id
 
 findRecibosPorPeriodo: |
-  SELECT r.id, r.persona_id, r.periodo_payroll_id, r.contrato_id,
+  SELECT r.id, r.persona_id, r.periodo_nomina_id, r.contrato_id,
          r.fecha_emision, r.total_asignaciones, r.total_deducciones,
          r.monto_total, r.estado, r.fecha_pago, r.metodo_pago,
          r.referencia_pago,
          p.cedula, p.primer_nombre, p.primer_apellido
   FROM recibo_pago r
   JOIN persona p ON p.id = r.persona_id
-  WHERE r.periodo_payroll_id = $1
+  WHERE r.periodo_nomina_id = $1
   ORDER BY p.primer_apellido, p.primer_nombre
 
 # ---------------------------------------------------------------------------
 # Recibos
 # ---------------------------------------------------------------------------
 findReciboPorId: |
-  SELECT r.id, r.persona_id, r.periodo_payroll_id, r.contrato_id,
+  SELECT r.id, r.persona_id, r.periodo_nomina_id, r.contrato_id,
          r.fecha_emision, r.total_asignaciones, r.total_deducciones,
          r.monto_total, r.estado, r.fecha_pago, r.metodo_pago,
          r.cuenta_bancaria_id, r.referencia_pago, r.pagado_por,
@@ -624,12 +624,12 @@ findReciboPorId: |
          pn.fecha_inicio, pn.fecha_fin, pn.frecuencia
   FROM recibo_pago r
   JOIN persona p ON p.id = r.persona_id
-  JOIN periodo_payroll pn ON pn.id = r.periodo_payroll_id
+  JOIN periodo_nomina pn ON pn.id = r.periodo_nomina_id
   WHERE r.id = $1
 
 findDetallePorRecibo: |
   SELECT d.id, d.recibo_pago_id, d.concepto_id, d.cuota_prestamo_id,
-         d.novelty_id, d.concepto_persona_id, d.parametro_aporte_id,
+         d.novedad_id, d.concepto_persona_id, d.parametro_aporte_id,
          d.base_calculo, d.tasa_aplicada, d.cantidad_unidades, d.monto,
          co.codigo, co.nombre_concepto, co.tipo_concepto, co.categoria, co.unidad
   FROM detalle_recibo d
@@ -645,13 +645,13 @@ findDetallePorRecibo: |
     co.codigo
 
 findRecibosPorPersona: |
-  SELECT r.id, r.persona_id, r.periodo_payroll_id, r.contrato_id,
+  SELECT r.id, r.persona_id, r.periodo_nomina_id, r.contrato_id,
          r.fecha_emision, r.total_asignaciones, r.total_deducciones,
          r.monto_total, r.estado, r.fecha_pago, r.metodo_pago,
          r.referencia_pago,
          pn.fecha_inicio, pn.fecha_fin, pn.frecuencia
   FROM recibo_pago r
-  JOIN periodo_payroll pn ON pn.id = r.periodo_payroll_id
+  JOIN periodo_nomina pn ON pn.id = r.periodo_nomina_id
   WHERE r.persona_id = $1
     AND r.estado <> 'ANULADO'
   ORDER BY r.fecha_emision DESC
@@ -682,7 +682,7 @@ marcarPrestamosPagados: |
   RETURNING id
 
 resetPeriodo: |
-  UPDATE periodo_payroll
+  UPDATE periodo_nomina
      SET estado = 'BORRADOR',
          procesado_por = NULL,
          fecha_proceso = NULL
@@ -746,39 +746,39 @@ darDeBajaAfiliacion: |
 # sobre ella para que no convivan borrador y recibo final.
 findPeriodoByIdForUpdate: |
   SELECT id, fecha_inicio, fecha_fin, frecuencia, estado, descripcion
-  FROM periodo_payroll
+  FROM periodo_nomina
   WHERE id = $1
   FOR UPDATE
 
 findPrePayrollByPeriodo: |
   SELECT id, version
-  FROM pre_payroll
-  WHERE periodo_payroll_id = $1
+  FROM pre_nomina
+  WHERE periodo_nomina_id = $1
 
 findPrePayrollById: |
-  SELECT pn.id, pn.periodo_payroll_id, pn.version, pn.generado_por,
+  SELECT pn.id, pn.periodo_nomina_id, pn.version, pn.generado_por,
          pn.fecha_generacion, pn.actualizado_por, pn.fecha_actualizacion,
          p.fecha_inicio, p.fecha_fin, p.frecuencia, p.estado AS periodo_estado,
          p.descripcion AS periodo_descripcion
-  FROM pre_payroll pn
-  JOIN periodo_payroll p ON p.id = pn.periodo_payroll_id
+  FROM pre_nomina pn
+  JOIN periodo_nomina p ON p.id = pn.periodo_nomina_id
   WHERE pn.id = $1
 
 # FOR UPDATE OF pn: el JOIN con periodo_nomina no debe bloquear el período
 # (el orden de bloqueo es período -> borrador, ver confirmar).
 findPrePayrollByIdForUpdate: |
-  SELECT pn.id, pn.periodo_payroll_id, pn.version
-  FROM pre_payroll pn
+  SELECT pn.id, pn.periodo_nomina_id, pn.version
+  FROM pre_nomina pn
   WHERE pn.id = $1
   FOR UPDATE OF pn
 
 insertPrePayroll: |
-  INSERT INTO pre_payroll (periodo_payroll_id, generado_por)
+  INSERT INTO pre_nomina (periodo_nomina_id, generado_por)
   VALUES ($1, $2)
-  RETURNING id, periodo_payroll_id, version
+  RETURNING id, periodo_nomina_id, version
 
 touchPrePayroll: |
-  UPDATE pre_payroll
+  UPDATE pre_nomina
      SET version = version + 1,
          actualizado_por = $2,
          fecha_actualizacion = now()
@@ -786,33 +786,33 @@ touchPrePayroll: |
   RETURNING version
 
 deletePrePayroll: |
-  DELETE FROM pre_payroll
+  DELETE FROM pre_nomina
   WHERE id = $1
-  RETURNING id, periodo_payroll_id
+  RETURNING id, periodo_nomina_id
 
 findPrePayrollsRecibos: |
   SELECT pr.id, pr.persona_id, pr.contrato_id, pr.total_asignaciones,
          pr.total_deducciones, pr.monto_total,
          p.cedula, p.primer_nombre, p.primer_apellido
-  FROM pre_payroll_recibo pr
+  FROM pre_nomina_recibo pr
   JOIN persona p ON p.id = pr.persona_id
-  WHERE pr.pre_payroll_id = $1
+  WHERE pr.pre_nomina_id = $1
   ORDER BY p.primer_apellido, p.primer_nombre
 
 # Una sola consulta para todo el borrador (evita N+1 al armar `ver`).
 # Trae tipo/categoría/afecta_base_ley del concepto: el recálculo de ley los
 # necesita y no se guardan en el borrador (el concepto es la autoridad).
 findPrePayrollDetalle: |
-  SELECT d.id, d.pre_payroll_recibo_id, d.concepto_id, d.origen,
-         d.cuota_prestamo_id, d.novelty_id, d.concepto_persona_id,
+  SELECT d.id, d.pre_nomina_recibo_id, d.concepto_id, d.origen,
+         d.cuota_prestamo_id, d.novedad_id, d.concepto_persona_id,
          d.parametro_aporte_id, d.base_calculo, d.tasa_aplicada,
          d.cantidad_unidades, d.monto, d.editada,
          co.codigo, co.nombre_concepto, co.tipo_concepto, co.categoria,
          co.unidad, co.afecta_base_ley
-  FROM pre_payroll_detalle d
-  JOIN pre_payroll_recibo pr ON pr.id = d.pre_payroll_recibo_id
+  FROM pre_nomina_detalle d
+  JOIN pre_nomina_recibo pr ON pr.id = d.pre_nomina_recibo_id
   JOIN concepto co ON co.id = d.concepto_id
-  WHERE pr.pre_payroll_id = $1
+  WHERE pr.pre_nomina_id = $1
   ORDER BY pr.id,
     CASE co.tipo_concepto
       WHEN 'ASIGNACION' THEN 1
@@ -823,15 +823,15 @@ findPrePayrollDetalle: |
     co.codigo
 
 insertPrePayrollRecibo: |
-  INSERT INTO pre_payroll_recibo
-    (pre_payroll_id, persona_id, contrato_id, total_asignaciones,
+  INSERT INTO pre_nomina_recibo
+    (pre_nomina_id, persona_id, contrato_id, total_asignaciones,
      total_deducciones, monto_total)
   VALUES ($1, $2, $3, $4::numeric(12,2), $5::numeric(12,2), $6::numeric(12,2))
   RETURNING id, persona_id, contrato_id, total_asignaciones,
             total_deducciones, monto_total
 
 updatePrePayrollReciboTotales: |
-  UPDATE pre_payroll_recibo
+  UPDATE pre_nomina_recibo
      SET total_asignaciones = $2::numeric(12,2),
          total_deducciones = $3::numeric(12,2),
          monto_total = $4::numeric(12,2)
@@ -841,16 +841,16 @@ updatePrePayrollReciboTotales: |
 # Casts explícitos: los parámetros que llegan null (base_calculo, tasa,
 # cantidad) no deben resolverse como text.
 insertPrePayrollDetalle: |
-  INSERT INTO pre_payroll_detalle
-    (pre_payroll_recibo_id, concepto_id, origen, cuota_prestamo_id,
-     novelty_id, concepto_persona_id, parametro_aporte_id, base_calculo,
+  INSERT INTO pre_nomina_detalle
+    (pre_nomina_recibo_id, concepto_id, origen, cuota_prestamo_id,
+     novedad_id, concepto_persona_id, parametro_aporte_id, base_calculo,
      tasa_aplicada, cantidad_unidades, monto, editada)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric(12,2), $9::numeric(6,4),
           $10::numeric(8,2), $11::numeric(12,2), $12)
   RETURNING id
 
 updatePrePayrollDetalleMonto: |
-  UPDATE pre_payroll_detalle
+  UPDATE pre_nomina_detalle
      SET monto = $2::numeric(12,2),
          cantidad_unidades = $3::numeric(8,2),
          editada = $4
@@ -858,21 +858,21 @@ updatePrePayrollDetalleMonto: |
   RETURNING id
 
 updatePrePayrollDetalleLey: |
-  UPDATE pre_payroll_detalle
+  UPDATE pre_nomina_detalle
      SET base_calculo = $2::numeric(12,2),
          monto = $3::numeric(12,2)
    WHERE id = $1
   RETURNING id
 
 deletePrePayrollDetalle: |
-  DELETE FROM pre_payroll_detalle
+  DELETE FROM pre_nomina_detalle
   WHERE id = $1
   RETURNING id
 
 # Semántica "reemplazo": se borran las editables del recibo que no vinieron.
 deletePrePayrollDetalleEditables: |
-  DELETE FROM pre_payroll_detalle
-  WHERE pre_payroll_recibo_id = $1
+  DELETE FROM pre_nomina_detalle
+  WHERE pre_nomina_recibo_id = $1
     AND origen IN ('CALCULADA', 'MANUAL')
     AND id <> ALL($2::uuid[])
   RETURNING id
@@ -885,15 +885,15 @@ findParametrosAportePorIds: |
 # Guardas de confirmar: lo que se agregó DESPUÉS de generar quedaría fuera.
 findNoveltyesAprobadasFueraDelBorrador: |
   SELECT COUNT(*)::int AS total
-  FROM novelty n
-  WHERE n.periodo_payroll_id = $1
+  FROM novedad n
+  WHERE n.periodo_nomina_id = $1
     AND n.estado = 'APROBADA'
     AND n.id NOT IN (
-      SELECT d.novelty_id
-      FROM pre_payroll_detalle d
-      JOIN pre_payroll_recibo pr ON pr.id = d.pre_payroll_recibo_id
-      WHERE pr.pre_payroll_id = $2
-        AND d.novelty_id IS NOT NULL
+      SELECT d.novedad_id
+      FROM pre_nomina_detalle d
+      JOIN pre_nomina_recibo pr ON pr.id = d.pre_nomina_recibo_id
+      WHERE pr.pre_nomina_id = $2
+        AND d.novedad_id IS NOT NULL
     )
 
 findCuotasPendientesFueraDelBorrador: |
@@ -904,20 +904,20 @@ findCuotasPendientesFueraDelBorrador: |
     AND cp.estado = 'PENDIENTE'
     AND cp.fecha_vencimiento <= $1
     AND p.persona_id IN (
-      SELECT pr.persona_id FROM pre_payroll_recibo pr WHERE pr.pre_payroll_id = $2
+      SELECT pr.persona_id FROM pre_nomina_recibo pr WHERE pr.pre_nomina_id = $2
     )
     AND cp.id NOT IN (
       SELECT d.cuota_prestamo_id
-      FROM pre_payroll_detalle d
-      JOIN pre_payroll_recibo pr ON pr.id = d.pre_payroll_recibo_id
-      WHERE pr.pre_payroll_id = $2
+      FROM pre_nomina_detalle d
+      JOIN pre_nomina_recibo pr ON pr.id = d.pre_nomina_recibo_id
+      WHERE pr.pre_nomina_id = $2
         AND d.cuota_prestamo_id IS NOT NULL
     )
 
 # Confirmar marca POR ID, no por persona/período: no toca una fila que se
 # agregó después de generar.
 marcarNoveltyAplicadaPorId: |
-  UPDATE novelty
+  UPDATE novedad
      SET estado = 'APLICADA'
    WHERE id = $1
      AND estado = 'APROBADA'
@@ -929,27 +929,27 @@ marcarNoveltyAplicadaPorId: |
 listarPersonasRegistro: |
   SELECT p.id, p.cedula, p.primer_nombre, p.segundo_nombre, p.primer_apellido,
          p.segundo_apellido, p.email, p.nro_tlf, p.estado,
-         u.id AS user_id, u.username, u.activo AS user_activo,
+         u.id AS usuario_id, u.username, u.activo AS usuario_activo,
          c.id AS contrato_id, c.estado AS contrato_estado, c.fecha_inicio,
          c.fecha_fin, c.tipo_pago, c.frecuencia_pago,
-         ca.nombre AS position,
-         d.id AS termination_id, d.motivo AS termination_motivo, d.fecha_termination
+         ca.nombre AS cargo,
+         d.id AS despido_id, d.motivo AS despido_motivo, d.fecha_despido
   FROM persona p
-  LEFT JOIN user u ON u.persona_id = p.id
+  LEFT JOIN usuario u ON u.persona_id = p.id
   LEFT JOIN LATERAL (
     SELECT c.id, c.estado, c.fecha_inicio, c.fecha_fin, c.tipo_pago,
-           c.frecuencia_pago, c.position_id
+           c.frecuencia_pago, c.cargo_id
     FROM contrato c
     WHERE c.persona_id = p.id
     ORDER BY (c.estado = 'VIGENTE') DESC, c.fecha_inicio DESC
     LIMIT 1
   ) c ON true
-  LEFT JOIN position ca ON ca.id = c.position_id
+  LEFT JOIN cargo ca ON ca.id = c.cargo_id
   LEFT JOIN LATERAL (
-    SELECT d.id, d.motivo, d.fecha_termination
-    FROM termination d
+    SELECT d.id, d.motivo, d.fecha_despido
+    FROM despido d
     WHERE d.persona_id = p.id
-    ORDER BY d.fecha_termination DESC
+    ORDER BY d.fecha_despido DESC
     LIMIT 1
   ) d ON true
   WHERE $1 = 'TODOS' OR p.estado::text = $1
@@ -959,29 +959,29 @@ findPersonaRegistro: |
   SELECT p.id, p.cedula, p.primer_nombre, p.segundo_nombre, p.primer_apellido,
          p.segundo_apellido, p.fecha_nacimiento, p.sexo, p.estado_civil,
          p.nro_tlf, p.email, p.direccion, p.estado, p.created_at, p.updated_at,
-         u.id AS user_id, u.username, u.activo AS user_activo,
+         u.id AS usuario_id, u.username, u.activo AS usuario_activo,
          u.debe_cambiar_clave, u.ultimo_acceso
   FROM persona p
-  LEFT JOIN user u ON u.persona_id = p.id
+  LEFT JOIN usuario u ON u.persona_id = p.id
   WHERE p.id = $1
 
 findContratosDePersona: |
-  SELECT c.id, c.position_id, ca.nombre AS position, c.fecha_inicio, c.fecha_fin,
+  SELECT c.id, c.cargo_id, ca.nombre AS cargo, c.fecha_inicio, c.fecha_fin,
          c.tipo_pago, c.frecuencia_pago, c.horas_semanales, c.estado,
          c.created_at
   FROM contrato c
-  LEFT JOIN position ca ON ca.id = c.position_id
+  LEFT JOIN cargo ca ON ca.id = c.cargo_id
   WHERE c.persona_id = $1
   ORDER BY c.fecha_inicio DESC
 
 findDespidosDePersona: |
-  SELECT d.id, d.contrato_id, d.motivo, d.fecha_termination, d.descripcion,
+  SELECT d.id, d.contrato_id, d.motivo, d.fecha_despido, d.descripcion,
          d.registrado_por, d.created_at,
          u.username AS registrado_por_username
-  FROM termination d
-  LEFT JOIN user u ON u.id = d.registrado_por
+  FROM despido d
+  LEFT JOIN usuario u ON u.id = d.registrado_por
   WHERE d.persona_id = $1
-  ORDER BY d.fecha_termination DESC
+  ORDER BY d.fecha_despido DESC
 
 findPersonaForUpdate: |
   SELECT id, cedula, primer_nombre, primer_apellido, email, estado
@@ -999,15 +999,15 @@ findContratoVigenteForUpdate: |
   FOR UPDATE
 
 findDespidoPorContrato: |
-  SELECT id, fecha_termination, motivo
-  FROM termination
+  SELECT id, fecha_despido, motivo
+  FROM despido
   WHERE contrato_id = $1
 
 insertDespido: |
-  INSERT INTO termination
-    (persona_id, contrato_id, motivo, fecha_termination, descripcion, registrado_por)
-  VALUES ($1, $2, $3::motivo_termination, $4, $5, $6)
-  RETURNING id, persona_id, contrato_id, motivo, fecha_termination, descripcion,
+  INSERT INTO despido
+    (persona_id, contrato_id, motivo, fecha_despido, descripcion, registrado_por)
+  VALUES ($1, $2, $3::motivo_despido, $4, $5, $6)
+  RETURNING id, persona_id, contrato_id, motivo, fecha_despido, descripcion,
             registrado_por, created_at
 
 finalizarContrato: |
@@ -1025,32 +1025,32 @@ inactivarPersona: |
   RETURNING id, estado
 
 desactivarUsuarioDePersona: |
-  UPDATE user
+  UPDATE usuario
      SET activo = false,
          updated_at = NOW()
    WHERE persona_id = $1
   RETURNING id
 
 listarDespidosRegistro: |
-  SELECT d.id, d.persona_id, d.contrato_id, d.motivo, d.fecha_termination,
+  SELECT d.id, d.persona_id, d.contrato_id, d.motivo, d.fecha_despido,
          d.descripcion, d.created_at,
          p.cedula, p.primer_nombre, p.segundo_nombre, p.primer_apellido,
          p.segundo_apellido,
          c.fecha_inicio AS contrato_inicio, c.fecha_fin AS contrato_fin,
-         ca.nombre AS position,
+         ca.nombre AS cargo,
          u.username AS registrado_por_username
-  FROM termination d
+  FROM despido d
   JOIN persona p ON p.id = d.persona_id
   JOIN contrato c ON c.id = d.contrato_id
-  LEFT JOIN position ca ON ca.id = c.position_id
-  LEFT JOIN user u ON u.id = d.registrado_por
-  ORDER BY d.fecha_termination DESC, p.primer_apellido, p.primer_nombre
+  LEFT JOIN cargo ca ON ca.id = c.cargo_id
+  LEFT JOIN usuario u ON u.id = d.registrado_por
+  ORDER BY d.fecha_despido DESC, p.primer_apellido, p.primer_nombre
 
 listarMotivosDespido: |
   SELECT e.enumlabel AS motivo
   FROM pg_enum e
   JOIN pg_type t ON t.oid = e.enumtypid
-  WHERE t.typname = 'motivo_termination'
+  WHERE t.typname = 'motivo_despido'
   ORDER BY e.enumsortorder
 
 # ---------------------------------------------------------------------------
@@ -1064,7 +1064,7 @@ listarEmails: |
          pn.descripcion AS periodo_descripcion,
          trim(concat_ws(' ', p.primer_nombre, p.primer_apellido)) AS persona_nombre
     FROM notificacion_email n
-    LEFT JOIN periodo_payroll pn ON pn.id = n.periodo_id
+    LEFT JOIN periodo_nomina pn ON pn.id = n.periodo_id
     LEFT JOIN persona p ON p.id = n.persona_id
    WHERE ($1::varchar IS NULL OR n.tipo::varchar = $1)
      AND ($2::varchar IS NULL OR n.estado::varchar = $2)
@@ -1124,9 +1124,9 @@ actualizarEmailPersona: |
   RETURNING id, email, primer_nombre, primer_apellido
 
 findDespidoParaEmail: |
-  SELECT d.id, d.persona_id, d.motivo, d.fecha_termination, d.descripcion,
+  SELECT d.id, d.persona_id, d.motivo, d.fecha_despido, d.descripcion,
          p.email, p.primer_nombre, p.primer_apellido
-    FROM termination d
+    FROM despido d
     JOIN persona p ON p.id = d.persona_id
    WHERE d.id = $1
 
@@ -1146,14 +1146,14 @@ destinatariosAvisoColectivo: |
     SELECT p.id AS persona_id, p.email, p.primer_nombre, p.primer_apellido,
            true AS es_gestor
       FROM persona p
-      JOIN user u ON u.persona_id = p.id
-      JOIN user_perfil up ON up.user_id = u.id
+      JOIN usuario u ON u.persona_id = p.id
+      JOIN usuario_perfil up ON up.usuario_id = u.id
       JOIN perfil pf ON pf.id = up.perfil_id
      WHERE ($1::uuid IS NULL OR p.id <> $1)
        AND p.estado = 'ACTIVO'
        AND u.activo
        AND pf.activo
-       AND pf.nombre_perfil IN ('RRHH', 'Administrador', 'Superuser')
+       AND pf.nombre_perfil IN ('RRHH', 'Administrador', 'Superusuario')
        AND p.email IS NOT NULL
        AND btrim(p.email) <> ''
   )

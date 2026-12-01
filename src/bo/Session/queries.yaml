@@ -4,19 +4,19 @@ findUserByUsername: |
          concat_ws(' ', p.primer_nombre, p.primer_apellido) AS nombre,
          u.activo, u.intentos_fallidos, u.bloqueado_hasta,
          u.debe_cambiar_clave
-  FROM user u
+  FROM usuario u
   JOIN persona p ON p.id = u.persona_id
   WHERE u.username = $1
 
 findProfilesByUserId: |
   SELECT up.perfil_id, pf.nombre_perfil
-  FROM user_perfil up
+  FROM usuario_perfil up
   JOIN perfil pf ON pf.id = up.perfil_id
-  WHERE up.user_id = $1 AND pf.activo
+  WHERE up.usuario_id = $1 AND pf.activo
   ORDER BY up.perfil_id
 
 registerFailedAttempt: |
-  UPDATE user
+  UPDATE usuario
      SET bloqueado_hasta = CASE
              WHEN intentos_fallidos + 1 >= $3 THEN NOW() + make_interval(mins => $2)
              ELSE bloqueado_hasta
@@ -30,7 +30,7 @@ registerFailedAttempt: |
   RETURNING intentos_fallidos, bloqueado_hasta
 
 resetAttemptsAndAccess: |
-  UPDATE user
+  UPDATE usuario
      SET intentos_fallidos = 0,
          bloqueado_hasta = NULL,
          ultimo_acceso = NOW(),
@@ -41,17 +41,17 @@ resetAttemptsAndAccess: |
 revokeAllUserTokens: |
   UPDATE refresh_token
      SET revocado_en = NOW()
-   WHERE user_id = $1
+   WHERE usuario_id = $1
      AND revocado_en IS NULL
 
 # Al despedir una persona hay que cerrarle la sesión viva: el JSON de
 # express-session guarda el userID, no el sid de la cookie.
 borrarSesionesDeUsuario: |
-  DELETE FROM session
+  DELETE FROM sesion
    WHERE sess->>'userID' = $1
 
 findRefreshTokenByHash: |
-  SELECT id, user_id, familia_id, expira_en, revocado_en, reemplazado_por
+  SELECT id, usuario_id, familia_id, expira_en, revocado_en, reemplazado_por
   FROM refresh_token
   WHERE token_hash = $1
 
@@ -62,7 +62,7 @@ revokeFamily: |
      AND revocado_en IS NULL
 
 insertRefreshToken: |
-  INSERT INTO refresh_token (user_id, familia_id, token_hash, expira_en, ip, user_agent)
+  INSERT INTO refresh_token (usuario_id, familia_id, token_hash, expira_en, ip, user_agent)
   VALUES ($1, $2, $3, $4, $5, $6)
   RETURNING id
 
@@ -76,7 +76,7 @@ revokeRefreshToken: |
 
 findUserActiveById: |
   SELECT activo
-  FROM user
+  FROM usuario
   WHERE id = $1
 
 # ---------------------------------------------------------------------------
@@ -84,7 +84,7 @@ findUserActiveById: |
 # ---------------------------------------------------------------------------
 buscarUsuarioPorEmail: |
   SELECT u.id, u.activo, p.email
-  FROM user u
+  FROM usuario u
   JOIN persona p ON p.id = u.persona_id
   WHERE lower(p.email) = lower($1)
 
@@ -101,31 +101,31 @@ insertarIntentoRecuperacion: |
 invalidarRecuperacionesDeUsuario: |
   UPDATE recuperacion_clave
      SET usado_en = NOW()
-   WHERE user_id = $1
+   WHERE usuario_id = $1
      AND usado_en IS NULL
 
 insertarRecuperacion: |
-  INSERT INTO recuperacion_clave (user_id, token_hash, expira_en, ip)
+  INSERT INTO recuperacion_clave (usuario_id, token_hash, expira_en, ip)
   VALUES ($1, $2, NOW() + make_interval(mins => $3), $4)
   RETURNING id, expira_en
 
 buscarRecuperacionPorHash: |
-  SELECT rc.id, rc.user_id, rc.expira_en, rc.usado_en, u.activo, p.email
+  SELECT rc.id, rc.usuario_id, rc.expira_en, rc.usado_en, u.activo, p.email
   FROM recuperacion_clave rc
-  JOIN user u ON u.id = rc.user_id
+  JOIN usuario u ON u.id = rc.usuario_id
   JOIN persona p ON p.id = u.persona_id
   WHERE rc.token_hash = $1
 
 buscarRecuperacionParaConsumir: |
-  SELECT rc.id, rc.user_id, rc.expira_en, rc.usado_en, u.activo, p.email
+  SELECT rc.id, rc.usuario_id, rc.expira_en, rc.usado_en, u.activo, p.email
   FROM recuperacion_clave rc
-  JOIN user u ON u.id = rc.user_id
+  JOIN usuario u ON u.id = rc.usuario_id
   JOIN persona p ON p.id = u.persona_id
   WHERE rc.token_hash = $1
   FOR UPDATE OF rc
 
 actualizarClavePorRecuperacion: |
-  UPDATE user
+  UPDATE usuario
      SET password_hash = $2,
          debe_cambiar_clave = false,
          intentos_fallidos = 0,

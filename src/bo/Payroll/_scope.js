@@ -5,37 +5,37 @@ const PERFILES_GESTORES = new Set([
   "RRHH",
   "GerenteRRHH",
   "Administrador",
-  "Superuser",
+  "Superusuario",
 ]);
 
-export const esGestorPayroll = (req) => {
+export const esGestorNomina = (req) => {
   const detalles = Array.isArray(req?.session?.detallesPerfiles)
     ? req.session.detallesPerfiles
     : [];
   return detalles.some((perfil) => PERFILES_GESTORES.has(perfil?.nombre));
 };
 
-export const esSuperuser = (req) => {
+export const esSuperusuario = (req) => {
   const detalles = Array.isArray(req?.session?.detallesPerfiles)
     ? req.session.detallesPerfiles
     : [];
-  return detalles.some((perfil) => perfil?.nombre === "Superuser");
+  return detalles.some((perfil) => perfil?.nombre === "Superusuario");
 };
 
-export const userIdDeSesion = (req) => {
-  const userId = req?.session?.userID;
-  if (!userId) {
+export const usuarioIdDeSesion = (req) => {
+  const usuarioId = req?.session?.userID;
+  if (!usuarioId) {
     throw new BusinessError("Debes iniciar sesión.", 401);
   }
-  return userId;
+  return usuarioId;
 };
 
 export const personaIdDeSesion = async (db, req) => {
-  const userId = userIdDeSesion(req);
-  const { rows } = await db.query(queries.findPersonaByUsuario, [userId]);
+  const usuarioId = usuarioIdDeSesion(req);
+  const { rows } = await db.query(queries.findPersonaByUsuario, [usuarioId]);
   const personaId = rows[0]?.persona_id;
   if (!personaId) {
-    throw new BusinessError("El user no tiene una persona asociada.", 403);
+    throw new BusinessError("El usuario no tiene una persona asociada.", 403);
   }
   return personaId;
 };
