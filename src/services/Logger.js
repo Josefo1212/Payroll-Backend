@@ -4,6 +4,17 @@ import { inspect } from "node:util";
 
 const ARCHIVO_POR_DEFECTO = "Logs/SystemLogs.txt";
 const NIVELES = new Set(["INFO", "WARN", "ERROR"]);
+const FORMATEADOR_FECHA = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Caracas",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  fractionalSecondDigits: 3,
+  hourCycle: "h23",
+});
 
 // Copia de las funciones originales: el puente de consola las sustituye después
 // y, si el archivo falla, no queremos que el aviso vuelva a entrar por el puente.
@@ -20,6 +31,15 @@ const campo = (valor) =>
     .replace(/\\/g, "\\\\")
     .replace(/\r?\n|\r/g, " ")
     .replace(/\|/g, "\\|");
+
+const fechaHoraLocal = (fecha) => {
+  const partes = Object.fromEntries(
+    FORMATEADOR_FECHA.formatToParts(fecha)
+      .filter(({ type }) => type !== "literal")
+      .map(({ type, value }) => [type, value]),
+  );
+  return `${partes.year}-${partes.month}-${partes.day} ${partes.hour}:${partes.minute}:${partes.second}.${partes.fractionalSecond}`;
+};
 
 const textoDetalle = (detalle) => {
   if (detalle instanceof Error) {
@@ -61,7 +81,7 @@ class Logger {
       throw new Error(`Nivel de log no válido: ${nivel}`);
     }
 
-    const fechaHora = this.#reloj().toISOString();
+    const fechaHora = fechaHoraLocal(this.#reloj());
     const detalleTexto = textoDetalle(detalle);
     const mensajeCompleto = detalleTexto
       ? mensaje

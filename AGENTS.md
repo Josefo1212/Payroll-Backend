@@ -850,7 +850,8 @@ se agrega una nueva que la reemplaza.
 - **El log usa cuatro campos y niveles en minúscula.** Cada línea queda como
   `fecha/hora|nivel|modulo|mensaje/detalle`; mensaje y detalle se combinan en
   el último campo. Los avisos que Node imprime con `console.error` se
-  clasifican como `warn`, no `error`.
+  clasifican como `warn`, no `error`. La fecha/hora se muestra en la zona
+  `America/Caracas` como `YYYY-MM-DD HH:mm:ss.SSS`, sin los marcadores UTC `T`/`Z`.
 
 ### 2026-11-30
 

@@ -22,7 +22,7 @@ test("el logger crea el archivo y escribe fecha, nivel, módulo y mensaje", asyn
     const contenido = await readFile(archivo, "utf8");
     assert.equal(
       contenido,
-      "2026-11-30T18:05:09.123Z|info|Server|Servidor iniciado\n",
+      "2026-11-30 14:05:09.123|info|Server|Servidor iniciado\n",
     );
   } finally {
     await rm(directorio, { recursive: true, force: true });
@@ -40,11 +40,11 @@ test("registra warn y error con el detalle en el último campo", async () => {
     assert.equal(lineas.length, 2);
     assert.match(
       lineas[0],
-      /^[\dT:.Z-]+\|warn\|Payroll\|Período sin horas: \{ periodoId: 7 \}$/,
+      /^[\d :.-]+\|warn\|Payroll\|Período sin horas: \{ periodoId: 7 \}$/,
     );
     assert.match(
       lineas[1],
-      /^[\dT:.Z-]+\|error\|BD\|Consulta fallida: Error: sin conexión$/,
+      /^[\d :.-]+\|error\|BD\|Consulta fallida: Error: sin conexión$/,
     );
   } finally {
     await rm(directorio, { recursive: true, force: true });
