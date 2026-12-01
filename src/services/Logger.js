@@ -5,6 +5,14 @@ import { inspect } from "node:util";
 const ARCHIVO_POR_DEFECTO = "Logs/SystemLogs.txt";
 const NIVELES = new Set(["INFO", "WARN", "ERROR"]);
 
+// Copia de las funciones originales: el puente de consola las sustituye después
+// y, si el archivo falla, no queremos que el aviso vuelva a entrar por el puente.
+const consolaSinEnvolver = {
+  log: console.log.bind(console),
+  warn: console.warn.bind(console),
+  error: console.error.bind(console),
+};
+
 // Un registro ocupa una sola línea para que el archivo se pueda leer y filtrar
 // con herramientas de texto. Los saltos de línea del mensaje se aplanan; las
 // comas se conservan porque el mensaje es el último campo.
@@ -33,7 +41,7 @@ class Logger {
   constructor({
     archivo = process.env.LOG_FILE || ARCHIVO_POR_DEFECTO,
     reloj = () => new Date(),
-    consola = console,
+    consola = consolaSinEnvolver,
   } = {}) {
     this.#archivo = resolve(archivo);
     this.#reloj = reloj;

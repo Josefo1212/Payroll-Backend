@@ -829,6 +829,22 @@ o datos desechables), y ninguna prueba depende de otra.
 Registro de decisiones con su motivo. Las viejas no se editan: si una cambia,
 se agrega una nueva que la reemplaza.
 
+### 2026-11-30
+
+- **La consola se envuelve una sola vez, antes de cargar el resto del backend.**
+  `src/services/ConsoleBridge.js` se importa primero en `src/index.js` y
+  redirige `console.log/info/debug/warn/error` a `Logger`, conservando la
+  salida por terminal. Motivo: el log de arranque (`Server is running on port
+  …`) se emitía antes de que existiera el logger; con el puente en el primer
+  import, ese y todos los logs posteriores quedan en `Logs/SystemLogs.txt` con
+  `fecha,nivel,modulo,mensaje | detalle`. El módulo se toma del stack, no de
+  un parámetro que cada BO tendría que acordarse de pasar.
+- **`Logger` guarda una copia de la consola original.** El fallback ante un
+  error de escritura usa las funciones que había antes del puente; si usara
+  `console.error` después de envuelto, un fallo del archivo entraría en
+  recursión. `LOG_FILE` permite cambiar la ruta; por defecto es
+  `Logs/SystemLogs.txt` y la carpeta se crea con `mkdir(..., { recursive: true })`.
+
 ### 2026-11-29
 
 - **La outbox guarda la referencia; el PDF se genera al enviar.** Encolar el

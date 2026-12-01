@@ -764,3 +764,27 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
 - **Sin tocar el trabajo ajeno.** Los archivos sin commitear del usuario y el
   commit del front `39c6ce3` se dejaron intactos. El push del front sigue
   bloqueado por permisos del remoto.
+
+## 2026-11-30 — Logger global y logs de arranque
+
+- **Se captura toda la consola, no solo los `logger.info` explícitos.**
+  `src/services/ConsoleBridge.js` se importa antes que `app.js` en
+  `src/index.js` y envuelve `console.log/info/debug/warn/error`, conservando la
+  salida en terminal. El módulo del registro se deduce del stack (primer
+  archivo fuera del puente y del logger), de modo que no hay que tocar los BO
+  para etiquetar sus logs.
+- **Formato conservado.** `Logger` sigue escribiendo una línea por evento:
+  `fecha ISO,nivel,modulo,mensaje | detalle`. Los saltos de línea se aplanan,
+  los objetos se serializan con `inspect` y las escrituras se serializan en una
+  cola. El archivo por defecto es `Logs/SystemLogs.txt` (`LOG_FILE` lo
+  sobrescribe) y la carpeta se crea sola.
+- **Sin recursión.** Como el puente sustituye los métodos de `console`, el
+  logger guardó una copia de la consola original para el aviso de error de
+  escritura. De otro modo, un fallo del archivo volvería a entrar por el
+  puente.
+- **Verificación.** Cuatro pruebas nuevas en `test/consolaBridge.test.js` y
+  `pnpm test` **357/357**. Además se arrancó el servidor con un `LOG_FILE`
+  temporal en el puerto 3123: el archivo registró
+  `...,INFO,index.js,Server is running on port 3123` y el apagado por `SIGTERM`.
+  No se actualizó `archify-out/` ni `graphify-out/` porque las skills no están
+  instaladas en este entorno.

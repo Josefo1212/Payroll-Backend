@@ -1,3 +1,5 @@
+// Primero: el puente captura hasta el log de arranque de este archivo.
+import "./services/ConsoleBridge.js";
 import app from './app.js';
 import { db } from "./database/Database.js";
 import { datosSegurosDeError } from "./errors/logError.js";

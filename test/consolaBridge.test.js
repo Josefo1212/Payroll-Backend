@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Logger } from "../src/services/Logger.js";
+import {
+  instalarPuenteConsola,
+  restaurarPuenteConsola,
+} from "../src/services/ConsoleBridge.js";
+
+const relojFijo = () => new Date("2026-11-30T19:10:00.000Z");
+
+test("consola.log, warn y error se guardan con nivel y módulo", async () => {
+  const directorio = await mkdtemp(join(tmpdir(), "consola-bridge-"));
+  const archivo = join(directorio, "SystemLogs.txt");
+  const registro = new Logger({ archivo, reloj: relojFijo });
+  const salidas = [];
+  const consola = {
+    log: (...args) => salidas.push(["log", ...args]),
+    warn: (...args) => salidas.push(["warn", ...args]),
+    error: (...args) => salidas.push(["error", ...args]),
+  };
+
+  restaurarPuenteConsola();
+  instalarPuenteConsola({ registro, consola });
+
+  try {
+    consola.log("Servidor iniciado en el puerto", 3000);
+    consola.warn("Período sin horas", { periodoId: 7 });
+    consola.error("No se pudo escribir", new Error("sin conexión"));
+    await registro.vaciar();
+
+    const lineas = (await readFile(archivo, "utf8")).trim().split("\n");
+    assert.equal(lineas.length, 3);
+    assert.match(
+      lineas[0],
+      /^2026-11-30T19:10:00\.000Z,INFO,consolaBridge\.test\.js,Servidor iniciado en el puerto \| 3000$/,
+    );
+    assert.match(
+      lineas[1],
+      /^2026-11-30T19:10:00\.000Z,WARN,consolaBridge\.test\.js,Período sin horas \| \{ periodoId: 7 \}$/,
+    );
+    assert.match(
+      lineas[2],
+      /^2026-11-30T19:10:00\.000Z,ERROR,consolaBridge\.test\.js,No se pudo escribir \| Error: sin conexión$/,
+    );
+    assert.equal(salidas.length, 3);
+  } finally {
+    restaurarPuenteConsola();
+    await rm(directorio, { recursive: true, force: true });
+  }
+});
+
+test("el puente se puede restaurar sin romper la consola", () => {
+  const original = () => {};
+  const consola = { log: original };
+  restaurarPuenteConsola();
+  instalarPuenteConsola({ consola });
+  assert.notEqual(consola.log, original);
+  restaurarPuenteConsola();
+  assert.equal(consola.log, original);
+});

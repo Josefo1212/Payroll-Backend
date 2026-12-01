@@ -121,3 +121,4 @@ algo en regla permanente, se mueve a su documento y se quita de este archivo.
   persona, y `avisoColectivo` en ceros. Datos limpiados y verificados.
 - **El front queda pendiente:** commit local `39c6ce3` sin subir (push 403 y
   SSH sin clave). No se tocó el trabajo sin commitear del usuario.
+- **Logger global (2026-11-30):** `src/services/Logger.js` escribe `Logs/SystemLogs.txt` con `fecha,nivel,modulo,mensaje | detalle`. `src/services/ConsoleBridge.js` envuelve `console.log/info/debug/warn/error` y se importa primero en `src/index.js`, así que el log de arranque también se guarda y el módulo se infiere del stack. `LOG_FILE` sobrescribe la ruta; `Logger` conserva la consola original para evitar recursión. `pnpm test` **357/357**. Arranque real con `LOG_FILE` temporal: `Server is running on port 3123` quedó en el archivo.
