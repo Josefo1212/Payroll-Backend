@@ -2,7 +2,7 @@ import { security } from "../../security/Security.js";
 import { queries } from "./loader.js";
 import { BusinessError } from "../../errors/BusinessError.js";
 
-const PERFIL_PROTEGIDO = "Superusuario";
+const PERFIL_PROTEGIDO = "Superuser";
 
 // 3–50 caracteres alfanuméricos, empezando por letra. Es la misma forma de
 // los perfiles del seed (GerenteRRHH, Superusuario) y evita nombres con
@@ -61,7 +61,7 @@ export class Admin {
 
     return {
       metodos: security.PermissionMethodMap.size,
-      opciones: security.PermissionOptionMap.size,
+      options: security.PermissionOptionMap.size,
     };
   }
 
@@ -141,7 +141,7 @@ export class Admin {
       this.#esCritico(metodo)
     ) {
       throw new BusinessError(
-        `No se puede quitar ${metodo.subsistema}/${metodo.clase}/${metodo.metodo}: es crítico para que Superusuario administre permisos.`,
+        `No se puede quitar ${metodo.subsistema}/${metodo.clase}/${metodo.metodo}: es crítico para que Superuser administre permissions.`,
         409,
       );
     }
@@ -212,7 +212,7 @@ export class Admin {
           ...rows[0],
           subsistema: subsistema.nombre,
         }),
-        perfiles: 0,
+        profiles: 0,
       };
     } catch (error) {
       if (error?.code === "23505") {
@@ -329,7 +329,7 @@ export class Admin {
         nombre: perfil.nombre_perfil,
         descripcion: perfil.descripcion,
       },
-      opciones: catalogo.rows.map((fila) => ({
+      options: catalogo.rows.map((fila) => ({
         ...this.#formatearOpcion(fila),
         asignado: idsAsignados.has(fila.id),
       })),
@@ -390,7 +390,7 @@ export class Admin {
       this.#esOpcionProtegida(opcion)
     ) {
       throw new BusinessError(
-        `No se puede quitar ${opcion.subsistema}/${opcion.opcion}: es crítica para que Superusuario administre el menú.`,
+        `No se puede quitar ${opcion.subsistema}/${opcion.opcion}: es crítica para que Superuser administre el menú.`,
         409,
       );
     }
@@ -447,14 +447,14 @@ export class Admin {
           descripcionLimpia,
         ]);
         const idNuevo = perfil.rows[0].id;
-        const permisos = await cliente.query(queries.insertPermisosBasePerfil, [
+        const permissions = await cliente.query(queries.insertPermisosBasePerfil, [
           idNuevo,
         ]);
 
         if (!plantilla) {
           return {
             fila: perfil.rows[0],
-            permisosBase: permisos.rowCount,
+            permissionsBase: permissions.rowCount,
             conPlantilla: false,
           };
         }
@@ -474,17 +474,17 @@ export class Admin {
           queries.contarPermisosMetodoPerfil,
           [idNuevo],
         );
-        const opciones = await cliente.query(
+        const options = await cliente.query(
           queries.contarPermisosOpcionPerfil,
           [idNuevo],
         );
 
         return {
           fila: perfil.rows[0],
-          permisosBase: permisos.rowCount,
+          permissionsBase: permissions.rowCount,
           conPlantilla: true,
-          permisosMetodo: metodos.rows[0].total,
-          permisosOpcion: opciones.rows[0].total,
+          permissionsMetodo: metodos.rows[0].total,
+          permissionsOpcion: options.rows[0].total,
         };
       });
 
@@ -493,7 +493,7 @@ export class Admin {
 
       const base = {
         ...this.#formatearPerfil(creado.fila),
-        permisosBase: creado.permisosBase,
+        permissionsBase: creado.permissionsBase,
       };
 
       if (!creado.conPlantilla) {
@@ -502,8 +502,8 @@ export class Admin {
 
       return {
         ...base,
-        permisosMetodo: creado.permisosMetodo,
-        permisosOpcion: creado.permisosOpcion,
+        permissionsMetodo: creado.permissionsMetodo,
+        permissionsOpcion: creado.permissionsOpcion,
       };
     } catch (error) {
       if (error?.code === "23505") {
@@ -595,8 +595,8 @@ export class Admin {
 
   #formatearPerfilConUso = (fila) => ({
     ...this.#formatearPerfil(fila),
-    usuarios: fila.usuarios,
-    usuariosActivos: fila.usuarios_activos,
+    users: fila.users,
+    usersActivos: fila.users_activos,
   });
 
   #validarNombre = (nombre) => {
@@ -748,7 +748,7 @@ export class Admin {
 
   #formatearOpcionConUso = (fila) => ({
     ...this.#formatearOpcion(fila),
-    perfiles: fila.perfiles,
+    profiles: fila.profiles,
   });
 
   #esOpcionProtegida = (fila) =>

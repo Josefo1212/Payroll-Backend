@@ -15,20 +15,20 @@
 --   - Préstamos con cuotas y un préstamo SOLICITADO sin cuotas.
 --   - 20 períodos (10 semanales, 6 quincenales y 4 mensuales): los nuevos
 --     nacen en BORRADOR; los ya procesados se dejan intactos.
---   - 5 usuarios de prueba con clave 'Password123' (ver abajo).
+--   - 5 users de prueba con clave 'Password123' (ver abajo).
 --
 -- Es IDEMPOTENTE: usa UUID fijos y ON CONFLICT, así que se puede correr
 -- varias veces sin duplicar ni romper nada.
 --
 -- Orden obligatorio:
 --   db/init.sql → db/migrations/*.sql → db/seed-seguridad.sql
---   → db/seed-usuario-prueba.sql → ESTE archivo
+--   → db/seed-user-prueba.sql → ESTE archivo
 --
 --   psql "$DATABASE_URL" -f db/seed-datos-prueba.sql
 --   (o node .tmp-pg.mjs db/seed-datos-prueba.sql)
 --
 -- Usuarios de prueba (todos con clave 'Password123'):
---   admin_prueba      → ya existe: perfiles de seguridad y, además, contrato
+--   admin_prueba      → ya existe: profiles de seguridad y, además, contrato
 --                       quincenal de empleado (Mis recibos).
 --   luis_gomez        → Empleado (semanal, SALARIO_FIJO, con préstamo)
 --   pedro_hernandez   → Empleado (semanal, POR_HORA, con horas extra)
@@ -38,13 +38,13 @@
 
 BEGIN;
 
--- `registrado_por` es NOT NULL y apunta a `usuario`: sin usuarios el seed no
--- puede sembrar horas ni novedades. Falla explícito en vez de dejar NULLs.
+-- `registrado_por` es NOT NULL y apunta a `user`: sin users el seed no
+-- puede sembrar horas ni novelties. Falla explícito en vez de dejar NULLs.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM usuario) THEN
+  IF NOT EXISTS (SELECT 1 FROM user) THEN
     RAISE EXCEPTION
-      'No hay usuarios en la base: corre antes db/seed-usuario-prueba.sql';
+      'No hay users en la base: corre antes db/seed-user-prueba.sql';
   END IF;
 END $$;
 
@@ -66,31 +66,31 @@ INSERT INTO persona
    fecha_nacimiento, sexo, estado_civil, nro_tlf, email, direccion, estado)
 VALUES
   ('d0000000-0000-4000-8000-000000000001', 'V-14567890', 'Luis', 'Fernando', 'Gómez', 'Rivas',
-   '1988-03-12', 'M', 'CASADO', '0414-1234567', 'luis.gomez@nomina.test', 'Av. Libertador, Caracas', 'ACTIVO'),
+   '1988-03-12', 'M', 'CASADO', '0414-1234567', 'luis.gomez@payroll.test', 'Av. Libertador, Caracas', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000002', 'V-16234567', 'Pedro', 'José', 'Hernández', 'Mora',
-   '1992-07-25', 'M', 'SOLTERO', '0424-2345678', 'pedro.hernandez@nomina.test', 'Calle 5, Maracaibo', 'ACTIVO'),
+   '1992-07-25', 'M', 'SOLTERO', '0424-2345678', 'pedro.hernandez@payroll.test', 'Calle 5, Maracaibo', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000003', 'V-17987654', 'Rosa', 'Elena', 'Vargas', 'Ríos',
-   '1985-11-02', 'F', 'DIVORCIADO', '0412-3456789', 'rosa.vargas@nomina.test', 'Urb. La California, Caracas', 'ACTIVO'),
+   '1985-11-02', 'F', 'DIVORCIADO', '0412-3456789', 'rosa.vargas@payroll.test', 'Urb. La California, Caracas', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000004', 'V-13456789', 'Carmen', 'Rosa', 'Díaz', 'Pérez',
-   '1979-01-19', 'F', 'CASADO', '0416-4567890', 'carmen.diaz@nomina.test', 'Av. Bolívar, Valencia', 'ACTIVO'),
+   '1979-01-19', 'F', 'CASADO', '0416-4567890', 'carmen.diaz@payroll.test', 'Av. Bolívar, Valencia', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000005', 'V-19012345', 'Andrés', 'Felipe', 'Suárez', 'Molina',
-   '1995-05-30', 'M', 'SOLTERO', '0426-5678901', 'andres.suarez@nomina.test', 'Calle 8, Barquisimeto', 'ACTIVO'),
+   '1995-05-30', 'M', 'SOLTERO', '0426-5678901', 'andres.suarez@payroll.test', 'Calle 8, Barquisimeto', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000006', 'V-20876543', 'Miguel', 'Ángel', 'Rojas', 'Peña',
-   '1990-09-14', 'M', 'CONCUBINO', '0414-6789012', 'miguel.rojas@nomina.test', 'Urb. El Paraíso, Caracas', 'ACTIVO'),
+   '1990-09-14', 'M', 'CONCUBINO', '0414-6789012', 'miguel.rojas@payroll.test', 'Urb. El Paraíso, Caracas', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000007', 'V-15678901', 'Ana', 'María', 'Torres', 'Salas',
-   '1987-12-08', 'F', 'CASADO', '0424-7890123', 'ana.torres@nomina.test', 'Av. Universidad, Caracas', 'ACTIVO'),
+   '1987-12-08', 'F', 'CASADO', '0424-7890123', 'ana.torres@payroll.test', 'Av. Universidad, Caracas', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000008', 'V-22345678', 'Daniel', 'Eduardo', 'Castro', 'Lugo',
-   '1993-04-21', 'M', 'SOLTERO', '0412-8901234', 'daniel.castro@nomina.test', 'Calle 12, Maracay', 'ACTIVO'),
+   '1993-04-21', 'M', 'SOLTERO', '0412-8901234', 'daniel.castro@payroll.test', 'Calle 12, Maracay', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000009', 'V-18456789', 'Yulimar', 'Andreína', 'Blanco', 'Paz',
-   '1991-08-16', 'F', 'SOLTERO', '0416-9012345', 'yulimar.blanco@nomina.test', 'Urb. Cumbres, Maturín', 'ACTIVO'),
+   '1991-08-16', 'F', 'SOLTERO', '0416-9012345', 'yulimar.blanco@payroll.test', 'Urb. Cumbres, Maturín', 'ACTIVO'),
   ('d0000000-0000-4000-8000-000000000010', 'V-12345678', 'Rafael', 'Ignacio', 'Méndez', 'Ortega',
-   '1975-02-27', 'M', 'CASADO', '0426-0123456', 'rafael.mendez@nomina.test', 'Av. Principal, Caracas', 'ACTIVO'),
+   '1975-02-27', 'M', 'CASADO', '0426-0123456', 'rafael.mendez@payroll.test', 'Av. Principal, Caracas', 'ACTIVO'),
   -- Persona INACTIVA sin contrato: sirve para probar los filtros de listado.
   ('d0000000-0000-4000-8000-000000000011', 'V-20111222', 'Yohana', NULL, 'Pérez', 'Arias',
-   '1996-06-10', 'F', 'SOLTERO', '0414-1112233', 'yohana.perez@nomina.test', 'Calle 3, Mérida', 'INACTIVO'),
+   '1996-06-10', 'F', 'SOLTERO', '0414-1112233', 'yohana.perez@payroll.test', 'Calle 3, Mérida', 'INACTIVO'),
   -- Persona con contrato FINALIZADO: sirve para probar el historial.
   ('d0000000-0000-4000-8000-000000000012', 'V-11223344', 'José', 'Gregorio', 'Contreras', 'Luna',
-   '1982-02-14', 'M', 'CASADO', '0424-4455667', 'jose.contreras@nomina.test', 'Av. Andrés Bello, Caracas', 'ACTIVO')
+   '1982-02-14', 'M', 'CASADO', '0424-4455667', 'jose.contreras@payroll.test', 'Av. Andrés Bello, Caracas', 'ACTIVO')
 ON CONFLICT (id) DO NOTHING;
 
 -- ----------------------------------------------------------
@@ -99,7 +99,7 @@ ON CONFLICT (id) DO NOTHING;
 --    SALARIO_FIJO: el monto es el SUELDO MENSUAL.
 -- ----------------------------------------------------------
 INSERT INTO contrato
-  (id, persona_id, cargo_id, fecha_inicio, fecha_fin, tipo_pago, frecuencia_pago, horas_semanales, estado)
+  (id, persona_id, position_id, fecha_inicio, fecha_fin, tipo_pago, frecuencia_pago, horas_semanales, estado)
 VALUES
   ('c0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 4, '2025-01-15', NULL, 'SALARIO_FIJO', 'SEMANAL',   40, 'VIGENTE'),
   ('c0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000002', 3, '2025-01-15', NULL, 'POR_HORA',     'SEMANAL',   40, 'VIGENTE'),
@@ -145,15 +145,15 @@ UPDATE contrato_salario cs
 
 -- admin_prueba ya tenía el perfil Empleado pero no contrato: sin él no entra
 -- en findContratosVigentesPorFrecuencia y Mis recibos queda vacío. El
--- persona_id se deriva del usuario porque seed-usuario-prueba.sql lo crea con
+-- persona_id se deriva del user porque seed-user-prueba.sql lo crea con
 -- UUID aleatorio; el id del contrato sí es fijo para repetir el seed.
 INSERT INTO contrato
-  (id, persona_id, cargo_id, fecha_inicio, fecha_fin, tipo_pago,
+  (id, persona_id, position_id, fecha_inicio, fecha_fin, tipo_pago,
    frecuencia_pago, horas_semanales, estado)
 SELECT 'c0000000-0000-4000-8000-000000000013'::uuid, p.id, 2,
        DATE '2025-01-15', NULL, 'SALARIO_FIJO', 'QUINCENAL', 40, 'VIGENTE'
   FROM persona p
-  JOIN usuario u ON u.persona_id = p.id
+  JOIN user u ON u.persona_id = p.id
  WHERE u.username = 'admin_prueba'
    AND NOT EXISTS (
      SELECT 1 FROM contrato c
@@ -166,7 +166,7 @@ SELECT c.id, 15000.00, DATE '2025-01-15', NULL,
        'Sueldo mensual de prueba (admin_prueba)'
   FROM contrato c
   JOIN persona p ON p.id = c.persona_id
-  JOIN usuario u ON u.persona_id = p.id
+  JOIN user u ON u.persona_id = p.id
  WHERE u.username = 'admin_prueba'
    AND c.estado = 'VIGENTE'
    AND c.frecuencia_pago = 'QUINCENAL'
@@ -200,7 +200,7 @@ INSERT INTO cuenta_bancaria
   (persona_id, banco_id, tipo_cuenta, nro_cuenta, es_principal, activa)
 SELECT p.id, b.id, 'AHORRO', '0102-0013-0013-0013', true, true
   FROM persona p
-  JOIN usuario u ON u.persona_id = p.id
+  JOIN user u ON u.persona_id = p.id
   JOIN banco b ON b.codigo = '0102'
  WHERE u.username = 'admin_prueba'
    AND NOT EXISTS (
@@ -241,7 +241,7 @@ INSERT INTO afiliacion_ley
   (persona_id, tipo_aporte_id, nro_afiliacion, fecha_inscripcion, estado)
 SELECT p.id, t.id, p.cedula || '-' || t.codigo, DATE '2025-02-01', 'ACTIVO'
   FROM persona p
-  JOIN usuario u ON u.persona_id = p.id
+  JOIN user u ON u.persona_id = p.id
   JOIN tipo_aporte_ley t ON t.codigo IN ('SSO', 'PARO_FORZOSO', 'VIVIENDA', 'INCES')
  WHERE u.username = 'admin_prueba'
 ON CONFLICT (persona_id, tipo_aporte_id) DO NOTHING;
@@ -272,7 +272,7 @@ INSERT INTO concepto_persona
 SELECT p.id, 15, 'MONTO_FIJO', 200.0000, DATE '2026-01-01', NULL,
        'Bono de alimentación (quincenal, admin_prueba)'
   FROM persona p
-  JOIN usuario u ON u.persona_id = p.id
+  JOIN user u ON u.persona_id = p.id
  WHERE u.username = 'admin_prueba'
 ON CONFLICT (persona_id, concepto_id, vigente_desde) DO NOTHING;
 
@@ -286,7 +286,7 @@ SELECT 'd0000000-0000-4000-8000-000000000002',
        d::date,
        8,
        0,
-       (SELECT id FROM usuario WHERE username = 'admin_prueba')
+       (SELECT id FROM user WHERE username = 'admin_prueba')
 FROM generate_series('2026-10-05'::date, '2026-12-13'::date, interval '1 day') d
 WHERE EXTRACT(ISODOW FROM d) BETWEEN 1 AND 5
 ON CONFLICT (persona_id, fecha) DO NOTHING;
@@ -297,7 +297,7 @@ SELECT v.persona_id,
        d::date,
        8,
        0,
-       (SELECT id FROM usuario WHERE username = 'admin_prueba')
+       (SELECT id FROM user WHERE username = 'admin_prueba')
 FROM (VALUES
   ('d0000000-0000-4000-8000-000000000006'::uuid),
   ('fca4d545-fe05-4621-9752-20d353ec67b8'::uuid)
@@ -312,7 +312,7 @@ SELECT 'd0000000-0000-4000-8000-000000000008',
        d::date,
        8,
        0,
-       (SELECT id FROM usuario WHERE username = 'admin_prueba')
+       (SELECT id FROM user WHERE username = 'admin_prueba')
 FROM generate_series('2026-09-01'::date, '2026-12-31'::date, interval '1 day') d
 WHERE EXTRACT(ISODOW FROM d) BETWEEN 1 AND 5
 ON CONFLICT (persona_id, fecha) DO NOTHING;
@@ -321,18 +321,18 @@ ON CONFLICT (persona_id, fecha) DO NOTHING;
 -- día ya existe con horas normales, se conservan.
 INSERT INTO registro_horas (persona_id, fecha, horas_normales, horas_extra, registrado_por)
 VALUES
-  ('d0000000-0000-4000-8000-000000000002', '2026-10-07', 8, 2, (SELECT id FROM usuario WHERE username = 'admin_prueba')),
-  ('d0000000-0000-4000-8000-000000000002', '2026-10-21', 8, 3, (SELECT id FROM usuario WHERE username = 'admin_prueba')),
-  ('d0000000-0000-4000-8000-000000000006', '2026-10-20', 8, 4, (SELECT id FROM usuario WHERE username = 'admin_prueba')),
-  ('d0000000-0000-4000-8000-000000000008', '2026-10-15', 8, 6, (SELECT id FROM usuario WHERE username = 'admin_prueba')),
-  ('fca4d545-fe05-4621-9752-20d353ec67b8', '2026-10-22', 8, 2, (SELECT id FROM usuario WHERE username = 'admin_prueba'))
+  ('d0000000-0000-4000-8000-000000000002', '2026-10-07', 8, 2, (SELECT id FROM user WHERE username = 'admin_prueba')),
+  ('d0000000-0000-4000-8000-000000000002', '2026-10-21', 8, 3, (SELECT id FROM user WHERE username = 'admin_prueba')),
+  ('d0000000-0000-4000-8000-000000000006', '2026-10-20', 8, 4, (SELECT id FROM user WHERE username = 'admin_prueba')),
+  ('d0000000-0000-4000-8000-000000000008', '2026-10-15', 8, 6, (SELECT id FROM user WHERE username = 'admin_prueba')),
+  ('fca4d545-fe05-4621-9752-20d353ec67b8', '2026-10-22', 8, 2, (SELECT id FROM user WHERE username = 'admin_prueba'))
 ON CONFLICT (persona_id, fecha)
 DO UPDATE SET horas_extra = EXCLUDED.horas_extra;
 
 -- ----------------------------------------------------------
 -- 9. Períodos de nómina (BORRADOR), con UUID fijo
 -- ----------------------------------------------------------
-INSERT INTO periodo_nomina (id, fecha_inicio, fecha_fin, frecuencia, estado, descripcion)
+INSERT INTO periodo_payroll (id, fecha_inicio, fecha_fin, frecuencia, estado, descripcion)
 VALUES
   -- Semanales (lunes a domingo)
   ('b0000000-0000-4000-8000-000000000001', '2026-10-05', '2026-10-11', 'SEMANAL', 'BORRADOR', 'Semana 1 de octubre 2026'),
@@ -358,7 +358,7 @@ VALUES
   ('b0000000-0000-4000-8000-000000000023', '2026-12-01', '2026-12-31', 'MENSUAL', 'BORRADOR', 'Diciembre 2026')
 ON CONFLICT (id) DO NOTHING;
 
-UPDATE periodo_nomina
+UPDATE periodo_payroll
    SET descripcion = 'Noviembre 2026'
  WHERE frecuencia = 'MENSUAL'
    AND fecha_inicio = '2026-11-01'
@@ -369,52 +369,52 @@ UPDATE periodo_nomina
 --     APROBADA entra al generar; PENDIENTE se aprueba desde la pantalla;
 --     RECHAZADA existe para probar el filtro.
 -- ----------------------------------------------------------
-INSERT INTO novedad
-  (id, persona_id, concepto_id, periodo_nomina_id, fecha, cantidad, monto, estado,
+INSERT INTO novelty
+  (id, persona_id, concepto_id, periodo_payroll_id, fecha, cantidad, monto, estado,
    observacion, registrado_por, aprobado_por)
 VALUES
   -- Octubre mensual (aprobadas)
   ('e0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000007', 15,
    'b0000000-0000-4000-8000-000000000022', '2026-10-20', NULL, 800.00, 'APROBADA',
-   'Bono por cierre de proyecto', (SELECT id FROM usuario WHERE username = 'admin_prueba'),
-   (SELECT id FROM usuario WHERE username = 'admin_prueba')),
+   'Bono por cierre de proyecto', (SELECT id FROM user WHERE username = 'admin_prueba'),
+   (SELECT id FROM user WHERE username = 'admin_prueba')),
   ('e0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000008', 15,
    'b0000000-0000-4000-8000-000000000022', '2026-10-15', NULL, 600.00, 'APROBADA',
-   'Bono puntual por inventario', (SELECT id FROM usuario WHERE username = 'admin_prueba'),
-   (SELECT id FROM usuario WHERE username = 'admin_prueba')),
+   'Bono puntual por inventario', (SELECT id FROM user WHERE username = 'admin_prueba'),
+   (SELECT id FROM user WHERE username = 'admin_prueba')),
   ('e0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000010', 19,
    'b0000000-0000-4000-8000-000000000022', '2026-10-28', NULL, 250.00, 'APROBADA',
-   'Descuento puntual por adelanto', (SELECT id FROM usuario WHERE username = 'admin_prueba'),
-   (SELECT id FROM usuario WHERE username = 'admin_prueba')),
+   'Descuento puntual por adelanto', (SELECT id FROM user WHERE username = 'admin_prueba'),
+   (SELECT id FROM user WHERE username = 'admin_prueba')),
   -- Quincena 1 de noviembre (aprobada): se puede generar la pre-nómina ya
   ('e0000000-0000-4000-8000-000000000006', 'd0000000-0000-4000-8000-000000000006', 15,
    'b0000000-0000-4000-8000-000000000014', '2026-11-05', NULL, 450.00, 'APROBADA',
-   'Bono por turno nocturno', (SELECT id FROM usuario WHERE username = 'admin_prueba'),
-   (SELECT id FROM usuario WHERE username = 'admin_prueba')),
+   'Bono por turno nocturno', (SELECT id FROM user WHERE username = 'admin_prueba'),
+   (SELECT id FROM user WHERE username = 'admin_prueba')),
   -- Noviembre mensual (pendientes de aprobar)
   ('e0000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000009', 15,
-   (SELECT id FROM periodo_nomina WHERE frecuencia = 'MENSUAL' AND fecha_inicio = '2026-11-01'),
+   (SELECT id FROM periodo_payroll WHERE frecuencia = 'MENSUAL' AND fecha_inicio = '2026-11-01'),
    '2026-11-10', NULL, 400.00, 'PENDIENTE',
-   'Bono por desempeño', (SELECT id FROM usuario WHERE username = 'admin_prueba'), NULL),
+   'Bono por desempeño', (SELECT id FROM user WHERE username = 'admin_prueba'), NULL),
   ('e0000000-0000-4000-8000-000000000005', 'd0000000-0000-4000-8000-000000000007', 15,
-   (SELECT id FROM periodo_nomina WHERE frecuencia = 'MENSUAL' AND fecha_inicio = '2026-11-01'),
+   (SELECT id FROM periodo_payroll WHERE frecuencia = 'MENSUAL' AND fecha_inicio = '2026-11-01'),
    '2026-11-12', NULL, 350.00, 'PENDIENTE',
-   'Bono por asistencia perfecta', (SELECT id FROM usuario WHERE username = 'admin_prueba'), NULL),
+   'Bono por asistencia perfecta', (SELECT id FROM user WHERE username = 'admin_prueba'), NULL),
   -- Semana 2 de noviembre (pendiente) y semana 1 (rechazada)
   ('e0000000-0000-4000-8000-000000000007', 'd0000000-0000-4000-8000-000000000001', 15,
    'b0000000-0000-4000-8000-000000000006', '2026-11-10', NULL, 200.00, 'PENDIENTE',
-   'Bono por guardia del sábado', (SELECT id FROM usuario WHERE username = 'admin_prueba'), NULL),
+   'Bono por guardia del sábado', (SELECT id FROM user WHERE username = 'admin_prueba'), NULL),
   ('e0000000-0000-4000-8000-000000000008', 'd0000000-0000-4000-8000-000000000002', 15,
    'b0000000-0000-4000-8000-000000000005', '2026-11-04', NULL, 150.00, 'RECHAZADA',
-   'Bono sin autorización previa', (SELECT id FROM usuario WHERE username = 'admin_prueba'), NULL),
+   'Bono sin autorización previa', (SELECT id FROM user WHERE username = 'admin_prueba'), NULL),
   -- Quincena 2 de noviembre (aprobada): el recibo nuevo de admin_prueba lleva
-  -- también una línea de novedad.
+  -- también una línea de novelty.
   ('e0000000-0000-4000-8000-000000000009',
-   (SELECT p.id FROM persona p JOIN usuario u ON u.persona_id = p.id WHERE u.username = 'admin_prueba'),
+   (SELECT p.id FROM persona p JOIN user u ON u.persona_id = p.id WHERE u.username = 'admin_prueba'),
    15, 'b0000000-0000-4000-8000-000000000015', '2026-11-20', NULL, 150.00, 'APROBADA',
    'Bono puntual de prueba para admin_prueba',
-   (SELECT id FROM usuario WHERE username = 'admin_prueba'),
-   (SELECT id FROM usuario WHERE username = 'admin_prueba'))
+   (SELECT id FROM user WHERE username = 'admin_prueba'),
+   (SELECT id FROM user WHERE username = 'admin_prueba'))
 ON CONFLICT (id) DO NOTHING;
 
 -- ----------------------------------------------------------
@@ -427,15 +427,15 @@ VALUES
   -- Carmen (quincenal): 6.000 al 10 %, 6 cuotas de 1.100,00
   ('f0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000004',
    '2026-09-15', 6000.00, 6, 1100.00, 0.1000, 'ACTIVO',
-   (SELECT id FROM usuario WHERE username = 'admin_prueba')),
+   (SELECT id FROM user WHERE username = 'admin_prueba')),
   -- Daniel (mensual): 3.000 al 5 %, 3 cuotas de 1.050,00
   ('f0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000008',
    '2026-09-01', 3000.00, 3, 1050.00, 0.0500, 'ACTIVO',
-   (SELECT id FROM usuario WHERE username = 'admin_prueba')),
+   (SELECT id FROM user WHERE username = 'admin_prueba')),
   -- Luis (semanal): 1.200 sin interés, 4 cuotas de 300,00
   ('f0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000001',
    '2026-09-28', 1200.00, 4, 300.00, 0.0000, 'ACTIVO',
-   (SELECT id FROM usuario WHERE username = 'admin_prueba')),
+   (SELECT id FROM user WHERE username = 'admin_prueba')),
   -- Yulimar: solicitud sin aprobar y sin cuotas (para probar la aprobación)
   ('f0000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000009',
    '2026-11-10', 2000.00, 4, 500.00, 0.0000, 'SOLICITADO', NULL)
@@ -464,9 +464,9 @@ ON CONFLICT (prestamo_id, nro_cuota) DO NOTHING;
 
 -- ----------------------------------------------------------
 -- 12. Usuarios de prueba (clave 'Password123', hash bcrypt cost 12)
---     Mismo hash que db/seed-usuario-prueba.sql.
+--     Mismo hash que db/seed-user-prueba.sql.
 -- ----------------------------------------------------------
-INSERT INTO usuario (persona_id, username, password_hash, debe_cambiar_clave)
+INSERT INTO user (persona_id, username, password_hash, debe_cambiar_clave)
 SELECT v.persona_id, v.username,
        '$2b$12$JGKlv0la5OFqyhJKfLFRWe3KseJEqNEbrEQJPPcfY1F/sqEgpRRg2', false
 FROM (VALUES
@@ -478,19 +478,19 @@ FROM (VALUES
 ON CONFLICT (username) DO NOTHING;
 
 -- Perfiles: los tres primeros son Empleado (ven sus recibos); Rosa además es
--- RRHH para probar las pantallas de gestión sin el perfil Superusuario.
-INSERT INTO usuario_perfil (usuario_id, perfil_id)
+-- RRHH para probar las pantallas de gestión sin el perfil Superuser.
+INSERT INTO user_perfil (user_id, perfil_id)
 SELECT u.id, pf.id
-FROM usuario u
+FROM user u
 JOIN perfil pf ON pf.nombre_perfil = 'Empleado'
 WHERE u.username IN ('luis_gomez', 'pedro_hernandez', 'rosa_vargas', 'carmen_diaz')
-ON CONFLICT (usuario_id, perfil_id) DO NOTHING;
+ON CONFLICT (user_id, perfil_id) DO NOTHING;
 
-INSERT INTO usuario_perfil (usuario_id, perfil_id)
+INSERT INTO user_perfil (user_id, perfil_id)
 SELECT u.id, pf.id
-FROM usuario u
+FROM user u
 JOIN perfil pf ON pf.nombre_perfil = 'RRHH'
 WHERE u.username = 'rosa_vargas'
-ON CONFLICT (usuario_id, perfil_id) DO NOTHING;
+ON CONFLICT (user_id, perfil_id) DO NOTHING;
 
 COMMIT;

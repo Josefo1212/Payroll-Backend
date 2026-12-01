@@ -38,16 +38,16 @@ export class Session {
   }
 
   getSession() {
-    const sesion = this.#req?.session;
-    if (!sesion?.userID) {
+    const session = this.#req?.session;
+    if (!session?.userID) {
       return null;
     }
 
     return {
-      userID: sesion.userID,
-      userName: sesion.userName,
-      profiles: Array.isArray(sesion.detallesPerfiles) ? sesion.detallesPerfiles : [],
-      debeCambiarClave: Boolean(sesion.debeCambiarClave),
+      userID: session.userID,
+      userName: session.userName,
+      profiles: Array.isArray(session.detallesPerfiles) ? session.detallesPerfiles : [],
+      debeCambiarClave: Boolean(session.debeCambiarClave),
     };
   }
 
@@ -56,46 +56,46 @@ export class Session {
       return this.getSession();
     }
 
-    const usuario = await this.#authenticate(username, password);
+    const user = await this.#authenticate(username, password);
 
-    await this.#resetAttemptsAndAccess(usuario.id);
+    await this.#resetAttemptsAndAccess(user.id);
 
-    const { rows } = await this.#db.query(queries.findProfilesByUserId, [usuario.id]);
+    const { rows } = await this.#db.query(queries.findProfilesByUserId, [user.id]);
     const profiles = rows.map((fila) => ({
       id: fila.perfil_id,
       nombre: fila.nombre_perfil,
     }));
 
     if (profiles.length === 0) {
-      console.log(`Login fallido: el usuario ${usuario.id} no tiene perfiles asignados.`);
-      throw new BusinessError("El usuario no tiene perfiles asignados.", 403);
+      console.log(`Login fallido: el user ${user.id} no tiene profiles asignados.`);
+      throw new BusinessError("El user no tiene profiles asignados.", 403);
     }
 
-    const sesion = await this.#createSession(usuario, profiles);
+    const session = await this.#createSession(user, profiles);
 
-    await this.#emitirTokens(usuario, profiles);
+    await this.#emitirTokens(user, profiles);
 
-    console.log(`Login ok: usuario ${usuario.id}.`);
-    return sesion;
+    console.log(`Login ok: user ${user.id}.`);
+    return session;
   }
 
   async logout() {
-    const sesion = this.#req?.session;
-    if (!sesion?.userID) {
+    const session = this.#req?.session;
+    if (!session?.userID) {
       return { ok: true };
     }
 
-    const userID = sesion.userID;
+    const userID = session.userID;
     await this.#db.query(queries.revokeAllUserTokens, [userID]);
     await new Promise((resolve, reject) => {
-      sesion.destroy((error) => (error ? reject(error) : resolve()));
+      session.destroy((error) => (error ? reject(error) : resolve()));
     });
-    this.#req?.res?.clearCookie(COOKIE_ACCESS, tokenService.opcionesBorradoCookie());
+    this.#req?.res?.clearCookie(COOKIE_ACCESS, tokenService.optionsBorradoCookie());
     this.#req?.res?.clearCookie(
       COOKIE_REFRESH,
-      tokenService.opcionesBorradoCookie(),
+      tokenService.optionsBorradoCookie(),
     );
-    console.log(`Logout: usuario ${userID}.`);
+    console.log(`Logout: user ${userID}.`);
     return { ok: true };
   }
 
@@ -119,9 +119,9 @@ export class Session {
     const { rows } = await this.#db.query(queries.findUserByUsername, [
       username.trim(),
     ]);
-    const usuario = rows[0];
+    const user = rows[0];
 
-    if (!usuario) {
+    if (!user) {
       await this.#rechazar(
         password,
         MENSAJE_CREDENCIALES,
@@ -130,81 +130,81 @@ export class Session {
       );
     }
 
-    if (!usuario.activo) {
+    if (!user.activo) {
       await this.#rechazar(
         password,
         "La cuenta está desactivada.",
         403,
-        `Login denegado: usuario ${usuario.id} inactivo.`,
+        `Login denegado: user ${user.id} inactivo.`,
       );
     }
 
-    if (usuario.bloqueado_hasta && new Date(usuario.bloqueado_hasta) > new Date()) {
+    if (user.bloqueado_hasta && new Date(user.bloqueado_hasta) > new Date()) {
       await this.#rechazar(
         password,
         "La cuenta está bloqueada temporalmente por intentos fallidos.",
         423,
-        `Login denegado: usuario ${usuario.id} bloqueado.`,
+        `Login denegado: user ${user.id} bloqueado.`,
       );
     }
 
-    const coincide = await passwordService.verificar(password, usuario.password_hash);
+    const coincide = await passwordService.verificar(password, user.password_hash);
     if (!coincide) {
       const { rows: intentos } = await this.#db.query(queries.registerFailedAttempt, [
-        usuario.id,
+        user.id,
         MINUTOS_BLOQUEO,
         MAX_INTENTOS,
       ]);
       await pausaCredenciales();
       console.log(
-        `Login fallido: contraseña incorrecta para el usuario ${usuario.id} ` +
+        `Login fallido: contraseña incorrecta para el user ${user.id} ` +
           `(intentos: ${intentos[0]?.intentos_fallidos ?? "?"}).`,
       );
       throw new BusinessError(MENSAJE_CREDENCIALES, 401);
     }
 
-    return usuario;
+    return user;
   }
 
-  async #resetAttemptsAndAccess(usuarioId) {
-    await this.#db.query(queries.resetAttemptsAndAccess, [usuarioId]);
+  async #resetAttemptsAndAccess(userId) {
+    await this.#db.query(queries.resetAttemptsAndAccess, [userId]);
   }
 
-  async #createSession(usuario, profiles) {
+  async #createSession(user, profiles) {
     await new Promise((resolve, reject) => {
       this.#req.session.regenerate((error) => (error ? reject(error) : resolve()));
     });
 
-    this.#req.session.userID = usuario.id;
-    this.#req.session.userName = usuario.nombre || usuario.username;
+    this.#req.session.userID = user.id;
+    this.#req.session.userName = user.nombre || user.username;
     this.#req.session.profiles = profiles.map(({ id }) => id);
     this.#req.session.detallesPerfiles = profiles;
-    this.#req.session.debeCambiarClave = Boolean(usuario.debe_cambiar_clave);
+    this.#req.session.debeCambiarClave = Boolean(user.debe_cambiar_clave);
 
     await new Promise((resolve, reject) => {
       this.#req.session.save((error) => (error ? reject(error) : resolve()));
     });
 
     return {
-      userID: usuario.id,
+      userID: user.id,
       userName: this.#req.session.userName,
       profiles,
       debeCambiarClave: this.#req.session.debeCambiarClave,
     };
   }
 
-  async #emitirTokens(usuario, profiles) {
+  async #emitirTokens(user, profiles) {
     const access = await tokenService.firmarAccess({
-      userID: usuario.id,
+      userID: user.id,
       userName: this.#req.session.userName,
-      perfiles: profiles.map(({ id }) => id),
+      profiles: profiles.map(({ id }) => id),
     });
 
     const { valor, hash } = tokenService.generarRefresh();
     const familiaId = randomUUID();
 
     await this.#db.query(queries.insertRefreshToken, [
-      usuario.id,
+      user.id,
       familiaId,
       hash,
       tokenService.expiracionRefresh(),
@@ -214,8 +214,8 @@ export class Session {
 
     const res = this.#req?.res;
     if (res) {
-      res.cookie(COOKIE_ACCESS, access, tokenService.opcionesCookie());
-      res.cookie(COOKIE_REFRESH, valor, tokenService.opcionesCookie({ refresh: true }));
+      res.cookie(COOKIE_ACCESS, access, tokenService.optionsCookie());
+      res.cookie(COOKIE_REFRESH, valor, tokenService.optionsCookie({ refresh: true }));
     }
 
     return { access, refresh: valor, familiaId };

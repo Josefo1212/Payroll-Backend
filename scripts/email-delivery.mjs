@@ -39,16 +39,16 @@ const SIMULAR = `
 `;
 
 const main = async () => {
-  const opciones = leerOpciones(argumentos);
-  validarOpciones(opciones);
+  const options = leerOpciones(argumentos);
+  validarOpciones(options);
   const periodoId = valorDe("--periodo");
   const idsTexto = valorDe("--ids");
   const ids = idsTexto
     ? idsTexto.split(",").map((id) => id.trim()).filter(Boolean)
     : null;
 
-  if (opciones.simular) {
-    const { rows } = await db.query(SIMULAR, [opciones.limite, Number(process.env.CORREO_MAX_INTENTOS || 5)]);
+  if (options.simular) {
+    const { rows } = await db.query(SIMULAR, [options.limite, Number(process.env.CORREO_MAX_INTENTOS || 5)]);
     for (const email of rows) {
       console.log("----- CORREO SIMULADO -----");
       console.log(`Para: ${email.destinatario}`);
@@ -75,7 +75,7 @@ const main = async () => {
     process.exitCode = 1;
   }
 
-  if (!opciones.bucle) {
+  if (!options.bucle) {
     return;
   }
 

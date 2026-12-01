@@ -4,7 +4,7 @@ import { PayrollCalculator } from "../src/services/PayrollCalculator.js";
 
 const calc = new PayrollCalculator();
 
-test("240 horas mensuales y recargo de hora extra x1.5", () => {
+test("240 horas mensuales y reposition de hora extra x1.5", () => {
   assert.equal(calc.HORAS_MENSUALES.toString(), "240");
   assert.equal(calc.RECARGO_HORA_EXTRA.toString(), "1.5");
   assert.equal(calc.valorHoraFijo("12000").toFixed(2), "50.00");
@@ -77,7 +77,7 @@ test("sueldo proporcional: contrato completo no se prorratea", () => {
   assert.equal(monto.toFixed(2), "600.00");
 });
 
-test("sueldo proporcional: despido a mitad de período paga los días trabajados", () => {
+test("sueldo proporcional: termination a mitad de período paga los días trabajados", () => {
   // Semana de 7 días, contrato hasta el día 4 → 4/7 del sueldo semanal.
   const monto = calc.sueldoPeriodoProporcional("2600", "SEMANAL", {
     inicioPeriodo: "2031-01-01",

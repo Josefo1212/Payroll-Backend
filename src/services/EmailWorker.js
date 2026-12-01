@@ -4,7 +4,7 @@ import { datosSegurosDeError } from "../errors/logError.js";
 import { INTERVALO_BUCLE_MS, retardo } from "./EmailDeliveryService.js";
 import { emailService, sanearError } from "./EmailService.js";
 import { cuerpoHtml } from "./NotificationService.js";
-import { reciboPdfService } from "./ReceiptPdfService.js";
+import { receiptPdfService } from "./ReceiptPdfService.js";
 
 // SKIP LOCKED permite que dos instancias (o el worker y `procesarAhora`)
 // reclamen lotes distintos sin enviar el mismo email dos veces.
@@ -157,7 +157,7 @@ class EmailWorker {
       const { rows: periodos } = await this.#db.query(payrollQueries.findPeriodoById, [
         recibo.periodo_id,
       ]);
-      const contenido = await reciboPdfService.generar(recibo, detalle);
+      const contenido = await receiptPdfService.generar(recibo, detalle);
       return {
         adjuntos: [
           {

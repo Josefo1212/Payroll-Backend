@@ -94,7 +94,7 @@ try {
     `SELECT r.id, r.monto_total, p.cedula, u.username
        FROM recibo_pago r
        JOIN persona p ON p.id = r.persona_id
-       JOIN usuario u ON u.persona_id = p.id
+       JOIN user u ON u.persona_id = p.id
       WHERE u.username IN ('luis_gomez', 'carmen_diaz')
         AND r.estado <> 'ANULADO'
       ORDER BY u.username, r.fecha_emision DESC
@@ -105,7 +105,7 @@ try {
   if (!reciboLuis || !reciboCarmen) {
     throw new Error(
       "Faltan recibos de demo para luis_gomez o carmen_diaz. Corré " +
-        "db/seed-datos-prueba.sql y scripts/manual/demo_periodos.mjs.",
+        "db/seed-datos-prueba.sql y scripts/manual/demo_periods.mjs.",
     );
   }
 
@@ -161,7 +161,7 @@ try {
   const pdfAdmin = await ejecutar(admin, "Payroll", "Receipt", "generarPdf", [
     reciboLuis.id,
   ]);
-  check("Superusuario descarga el recibo", pdfAdmin.status, 200);
+  check("Superuser descarga el recibo", pdfAdmin.status, 200);
 
   // 5. Recibo inexistente y solicitud inválida.
   const inexistente = await ejecutar(admin, "Payroll", "Receipt", "generarPdf", [

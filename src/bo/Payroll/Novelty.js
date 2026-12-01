@@ -15,15 +15,15 @@ export class Novelty {
   }
 
   async registrar(personaId, conceptoId, periodoId, fecha, cantidad = null, monto = null, observacion = null) {
-    const usuarioId = this.#req?.session?.userID;
-    if (!usuarioId) {
+    const userId = this.#req?.session?.userID;
+    if (!userId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof personaId !== "string" || personaId.trim() === "") {
       throw new BusinessError("persona_id es obligatorio.", 400);
     }
     if (typeof periodoId !== "string" || periodoId.trim() === "") {
-      throw new BusinessError("periodo_nomina_id es obligatorio.", 400);
+      throw new BusinessError("periodo_payroll_id es obligatorio.", 400);
     }
     if (typeof fecha !== "string" || !FECHA_VALIDA.test(fecha)) {
       throw new BusinessError("fecha debe tener formato YYYY-MM-DD.", 400);
@@ -54,7 +54,7 @@ export class Novelty {
       throw new BusinessError("El período no existe.", 404);
     }
     if (periodo.estado !== "BORRADOR") {
-      throw new BusinessError("Solo se pueden registrar novedades en un período BORRADOR.", 409);
+      throw new BusinessError("Solo se pueden registrar novelties en un período BORRADOR.", 409);
     }
 
     const { rows: conceptos } = await this.#db.query(queries.findConceptoById, [idConcepto]);
@@ -71,7 +71,7 @@ export class Novelty {
       cantidadNum == null ? null : cantidadNum.toFixed(2),
       montoNum == null ? null : montoNum.toFixed(2),
       observacionLimpia,
-      usuarioId,
+      userId,
     ]);
     return rows[0];
   }
@@ -85,24 +85,24 @@ export class Novelty {
   }
 
   #cambiarEstado = async (id, consulta) => {
-    const usuarioId = this.#req?.session?.userID;
-    if (!usuarioId) {
+    const userId = this.#req?.session?.userID;
+    if (!userId) {
       throw new BusinessError("Debes iniciar sesión.", 401);
     }
     if (typeof id !== "string" || id.trim() === "") {
-      throw new BusinessError("El id de la novedad es obligatorio.", 400);
+      throw new BusinessError("El id de la novelty es obligatorio.", 400);
     }
 
-    const { rows } = await this.#db.query(queries[consulta], [id, usuarioId]);
+    const { rows } = await this.#db.query(queries[consulta], [id, userId]);
     if (!rows[0]) {
-      throw new BusinessError("La novedad no existe o ya fue gestionada.", 404);
+      throw new BusinessError("La novelty no existe o ya fue gestionada.", 404);
     }
     return rows[0];
   };
 
   async listarPorPeriodo(periodoId) {
     if (typeof periodoId !== "string" || periodoId.trim() === "") {
-      throw new BusinessError("periodo_nomina_id es obligatorio.", 400);
+      throw new BusinessError("periodo_payroll_id es obligatorio.", 400);
     }
 
     const { rows } = await this.#db.query(queries.findNoveltyesPorPeriodo, [periodoId]);

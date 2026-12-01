@@ -52,7 +52,7 @@ function crearDb({
   contratos = [],
   horas = { horas_normales: "0", horas_extra: "0" },
   recurrentes = [],
-  novedades = [],
+  novelties = [],
   cuotas = [],
   afiliaciones = [],
   parametros = [],
@@ -81,7 +81,7 @@ function crearDb({
         return { rows: recurrentes };
       }
       if (texto === queries.findNoveltyesAprobadasPorPersona) {
-        return { rows: novedades };
+        return { rows: novelties };
       }
       if (texto === queries.findCuotasPendientesPorPersona) {
         return { rows: cuotas };
@@ -100,7 +100,7 @@ function crearDb({
             {
               id: `recibo-${secuencia}`,
               persona_id: params[0],
-              periodo_nomina_id: params[1],
+              periodo_payroll_id: params[1],
               contrato_id: params[2],
               total_asignaciones: params[4],
               total_deducciones: params[5],
@@ -260,12 +260,12 @@ test("recurrentes: porcentaje del sueldo y monto fijo con origen RECURRENTE", as
 // 4. Noveltyes: monto y cantidad
 // ---------------------------------------------------------------------------
 
-test("novedades: monto directo y hora extra por cantidad", async () => {
+test("novelties: monto directo y hora extra por cantidad", async () => {
   const db = crearDb({
     horas: { horas_normales: "80", horas_extra: "0" },
-    novedades: [
+    novelties: [
       {
-        id: "novedad-1",
+        id: "novelty-1",
         concepto_id: 20,
         cantidad: null,
         monto: "200",
@@ -274,7 +274,7 @@ test("novedades: monto directo y hora extra por cantidad", async () => {
         afecta_base_ley: true,
       },
       {
-        id: "novedad-2",
+        id: "novelty-2",
         concepto_id: 21,
         cantidad: "2",
         monto: null,
@@ -288,13 +288,13 @@ test("novedades: monto directo y hora extra por cantidad", async () => {
   const conceptos = await writer.conceptosBase();
   const resultado = await writer.construirLineas(contratoPorHora(), PERIODO, conceptos);
 
-  const novedades = lineasDe(resultado, "NOVEDAD");
-  assert.equal(novedades.length, 2);
-  assert.equal(novedades[0].monto.toFixed(2), "200.00");
-  assert.equal(novedades[0].novedadId, "novedad-1");
-  assert.equal(novedades[0].cantidadUnidades, null);
-  assert.equal(novedades[1].monto.toFixed(2), "30.00");
-  assert.equal(novedades[1].cantidadUnidades, 2);
+  const novelties = lineasDe(resultado, "NOVEDAD");
+  assert.equal(novelties.length, 2);
+  assert.equal(novelties[0].monto.toFixed(2), "200.00");
+  assert.equal(novelties[0].noveltyId, "novelty-1");
+  assert.equal(novelties[0].cantidadUnidades, null);
+  assert.equal(novelties[1].monto.toFixed(2), "30.00");
+  assert.equal(novelties[1].cantidadUnidades, 2);
 });
 
 // ---------------------------------------------------------------------------
@@ -502,7 +502,7 @@ test("recibo final y borrador escriben las mismas líneas y montos", async () =>
 
   await writer.escribirReciboFinal(db, { periodo: PERIODO, contrato, lineas, totales });
   await writer.escribirReciboBorrador(db, {
-    preNominaId: "55555555-5555-4555-8555-555555555555",
+    prePayrollId: "55555555-5555-4555-8555-555555555555",
     contrato,
     lineas,
     totales,

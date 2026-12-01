@@ -54,7 +54,7 @@ export const retardo = (intentos) =>
 export const configuracionSmtp = (entorno = process.env) => {
   const host = entorno.SMTP_HOST;
   const puerto = Number(entorno.SMTP_PORT || 587);
-  const usuario = entorno.SMTP_USER;
+  const user = entorno.SMTP_USER;
   const clave = entorno.SMTP_PASS;
   const remitente = entorno.CORREO_REMITENTE;
 
@@ -72,7 +72,7 @@ export const configuracionSmtp = (entorno = process.env) => {
       connectionTimeout: 15_000,
       greetingTimeout: 15_000,
       socketTimeout: 15_000,
-      ...(usuario && clave ? { auth: { user: usuario, pass: clave } } : {}),
+      ...(user && clave ? { auth: { user: user, pass: clave } } : {}),
     },
     remitente,
   };

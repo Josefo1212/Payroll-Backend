@@ -41,14 +41,14 @@ function crearDb({
   persona = PERSONA,
   personaDetalle = PERSONA,
   contrato = CONTRATO,
-  despidoExistente = null,
-  usuario = { id: USUARIO_ID },
+  terminationExistente = null,
+  user = { id: USUARIO_ID },
   personas = [],
   contratos = [],
-  despidos = [],
+  terminations = [],
   motivos = MOTIVOS,
   tokens = 2,
-  sesiones = 1,
+  sessiones = 1,
   fallarEmail = false,
   destinatarios = [],
 } = {}) {
@@ -76,7 +76,7 @@ function crearDb({
       return { rows: contratos };
     }
     if (texto === queries.findDespidosDePersona) {
-      return { rows: despidos };
+      return { rows: terminations };
     }
     if (texto === queries.findPersonaForUpdate) {
       return { rows: persona ? [persona] : [] };
@@ -85,7 +85,7 @@ function crearDb({
       return { rows: contrato ? [contrato] : [] };
     }
     if (texto === queries.findDespidoPorContrato) {
-      return { rows: despidoExistente ? [despidoExistente] : [] };
+      return { rows: terminationExistente ? [terminationExistente] : [] };
     }
     if (texto === queries.insertDespido) {
       ejecutadas.push("insertDespido");
@@ -96,7 +96,7 @@ function crearDb({
             persona_id: params[0],
             contrato_id: params[1],
             motivo: params[2],
-            fecha_despido: params[3],
+            fecha_termination: params[3],
             descripcion: params[4],
             registrado_por: params[5],
           },
@@ -115,7 +115,7 @@ function crearDb({
     }
     if (texto === queries.desactivarUsuarioDePersona) {
       ejecutadas.push("desactivarUsuario");
-      return { rows: usuario ? [usuario] : [] };
+      return { rows: user ? [user] : [] };
     }
     if (texto === sessionQueries.revokeAllUserTokens) {
       ejecutadas.push("revocarTokens");
@@ -123,7 +123,7 @@ function crearDb({
     }
     if (texto === sessionQueries.borrarSesionesDeUsuario) {
       ejecutadas.push("borrarSesiones");
-      return { rows: [], rowCount: sesiones };
+      return { rows: [], rowCount: sessiones };
     }
     if (texto === sessionQueries.insertarNotificacionReferencia) {
       if (fallarEmail) {
@@ -151,7 +151,7 @@ function crearDb({
       return { rows: [{ id: params[0], email: params[1] }] };
     }
     if (texto === queries.listarDespidosRegistro) {
-      return { rows: despidos };
+      return { rows: terminations };
     }
 
     throw new Error(`Consulta no simulada: ${texto}`);
@@ -176,7 +176,7 @@ function crearDb({
 const crearEmployee = (db) =>
   new Employee(db, crearReq({ userID: USUARIO_ID }));
 
-test("despedir cierra contrato, persona, usuario, tokens y sesiones", async () => {
+test("despedir cierra contrato, persona, user, tokens y sessiones", async () => {
   const db = crearDb();
   const resultado = await crearEmployee(db).despedir(
     PERSONA_ID,
@@ -185,13 +185,13 @@ test("despedir cierra contrato, persona, usuario, tokens y sesiones", async () =
     "  Renuncia voluntaria  ",
   );
 
-  assert.equal(resultado.despido.id, DESPIDO_ID);
-  assert.equal(resultado.despido.descripcion, "Renuncia voluntaria");
+  assert.equal(resultado.termination.id, DESPIDO_ID);
+  assert.equal(resultado.termination.descripcion, "Renuncia voluntaria");
   assert.equal(resultado.contrato.estado, "FINALIZADO");
   assert.equal(resultado.contrato.fecha_fin, "2026-11-18");
-  assert.equal(resultado.usuarioDesactivado, true);
+  assert.equal(resultado.userDesactivado, true);
   assert.equal(resultado.tokensRevocados, 2);
-  assert.equal(resultado.sesionesCerradas, 1);
+  assert.equal(resultado.sessionesCerradas, 1);
   assert.deepEqual(db.ejecutadas, [
     "insertDespido",
     "finalizarContrato",
@@ -343,7 +343,7 @@ test("despedir no avisa al resto del personal por defecto", async () => {
   );
 });
 
-test("despedir sin email completa el despido sin encolar email", async () => {
+test("despedir sin email completa el termination sin encolar email", async () => {
   const db = crearDb({ persona: { ...PERSONA, email: null } });
   const resultado = await crearEmployee(db).despedir(
     PERSONA_ID,
@@ -369,13 +369,13 @@ test("despedir con un email almacenado de más de 120 caracteres omite el aviso"
     );
     assert.equal(resultado.emailEncolado, false);
     assert.equal(db.notificaciones.length, 0);
-    assert.equal(resultado.despido.id, DESPIDO_ID);
+    assert.equal(resultado.termination.id, DESPIDO_ID);
   } finally {
     console.warn = original;
   }
 });
 
-test("un fallo al encolar no revierte el despido", async () => {
+test("un fallo al encolar no revierte el termination", async () => {
   const db = crearDb({ fallarEmail: true });
   const original = console.error;
   console.error = () => {};
@@ -386,24 +386,24 @@ test("un fallo al encolar no revierte el despido", async () => {
       "2026-11-18",
     );
     assert.equal(resultado.emailEncolado, false);
-    assert.equal(resultado.despido.id, DESPIDO_ID);
+    assert.equal(resultado.termination.id, DESPIDO_ID);
     assert.ok(db.llamadas.some((llamada) => llamada.texto === "COMMIT"));
   } finally {
     console.error = original;
   }
 });
 
-test("despedir sin usuario asociado no falla y reporta cero sesiones", async () => {
-  const db = crearDb({ usuario: null });
+test("despedir sin user asociado no falla y reporta cero sessiones", async () => {
+  const db = crearDb({ user: null });
   const resultado = await crearEmployee(db).despedir(
     PERSONA_ID,
     "FIN_DE_CONTRATO",
     "2026-11-18",
   );
 
-  assert.equal(resultado.usuarioDesactivado, false);
+  assert.equal(resultado.userDesactivado, false);
   assert.equal(resultado.tokensRevocados, 0);
-  assert.equal(resultado.sesionesCerradas, 0);
+  assert.equal(resultado.sessionesCerradas, 0);
   assert.ok(!db.ejecutadas.includes("revocarTokens"));
 });
 
@@ -436,11 +436,11 @@ test("despedir rechaza persona ya inactiva y contrato inexistente con 409", asyn
 });
 
 test("despedir rechaza un contrato ya despedido con 409", async () => {
-  const db = crearDb({ despidoExistente: { id: DESPIDO_ID } });
+  const db = crearDb({ terminationExistente: { id: DESPIDO_ID } });
   await assert.rejects(
     () => crearEmployee(db).despedir(PERSONA_ID, "RENUNCIA", "2026-11-18"),
     (error) =>
-      error instanceof BusinessError && error.status === 409 && /ya tiene un despido/.test(error.message),
+      error instanceof BusinessError && error.status === 409 && /ya tiene un termination/.test(error.message),
   );
 });
 
@@ -497,13 +497,13 @@ test("listar valida el estado y devuelve las filas", async () => {
   );
 });
 
-test("ver devuelve persona, contratos y despidos; 404 si no existe", async () => {
-  const db = crearDb({ contratos: [CONTRATO], despidos: [{ id: DESPIDO_ID }] });
+test("ver devuelve persona, contratos y terminations; 404 si no existe", async () => {
+  const db = crearDb({ contratos: [CONTRATO], terminations: [{ id: DESPIDO_ID }] });
   const resultado = await crearEmployee(db).ver(PERSONA_ID);
 
   assert.equal(resultado.persona.id, PERSONA_ID);
   assert.equal(resultado.contratos.length, 1);
-  assert.equal(resultado.despidos.length, 1);
+  assert.equal(resultado.terminations.length, 1);
 
   await assert.rejects(
     () => crearEmployee(crearDb({ personaDetalle: null })).ver(PERSONA_ID),
@@ -518,11 +518,11 @@ test("listarMotivos devuelve los valores del enum en orden", async () => {
 
 test("listarDespidos devuelve el histórico", async () => {
   const filas = [{ id: DESPIDO_ID, motivo: "RENUNCIA" }];
-  const db = crearDb({ despidos: filas });
+  const db = crearDb({ terminations: filas });
   assert.deepEqual(await crearEmployee(db).listarDespidos(), filas);
 });
 
-test("el resultado del despido informa el estado del email y su referencia", async () => {
+test("el resultado del termination informa el estado del email y su referencia", async () => {
   const db = crearDb();
   const sinEmail = await crearEmployee(db).despedir(
     PERSONA_ID,
@@ -530,7 +530,7 @@ test("el resultado del despido informa el estado del email y su referencia", asy
     "2026-11-18",
   );
   assert.equal(sinEmail.email.estado, "ENCOLADO");
-  assert.equal(sinEmail.email.despidoId, DESPIDO_ID);
+  assert.equal(sinEmail.email.terminationId, DESPIDO_ID);
   assert.equal(sinEmail.email.destinatario, "luis@ejemplo.test");
 
   const sinEnvio = await crearEmployee(crearDb()).despedir(
@@ -555,7 +555,7 @@ test("el resultado del despido informa el estado del email y su referencia", asy
   assert.equal(omitido.email.estado, "OMITIDO_SIN_CORREO");
 });
 
-test("emailDestino se guarda en la misma transacción del despido", async () => {
+test("emailDestino se guarda en la misma transacción del termination", async () => {
   const db = crearDb({ persona: { ...PERSONA, email: null } });
   const resultado = await crearEmployee(db).despedir(
     PERSONA_ID,
@@ -571,14 +571,14 @@ test("emailDestino se guarda en la misma transacción del despido", async () => 
   assert.equal(resultado.email.destinatario, "nuevo@ejemplo.test");
 });
 
-test("si falla el despido se revierte el email guardado", async () => {
+test("si falla el termination se revierte el email guardado", async () => {
   const db = crearDb({ persona: { ...PERSONA, email: null } });
   const responderOriginal = db.query;
   const llamadas = [];
   db.query = async (texto, params) => {
     llamadas.push(texto);
     if (texto === queries.insertDespido) {
-      throw new Error("falló el despido");
+      throw new Error("falló el termination");
     }
     return responderOriginal(texto, params);
   };

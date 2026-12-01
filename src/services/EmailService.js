@@ -70,7 +70,7 @@ const configuracionSmtpSegura = (entorno) => ({
   secure:
     entorno.SMTP_SECURE === "true" ||
     (!entorno.SMTP_SECURE && Number(entorno.SMTP_PORT || 587) === 465),
-  usuario: String(entorno.SMTP_USER || "").trim(),
+  user: String(entorno.SMTP_USER || "").trim(),
   clave: String(entorno.SMTP_PASS || "").trim(),
 });
 
@@ -290,12 +290,12 @@ class EmailService {
       return this.#transportePrueba;
     }
 
-    const { host, puerto, secure, usuario, clave } = this.#config.smtp;
+    const { host, puerto, secure, user, clave } = this.#config.smtp;
     return nodemailer.createTransport({
       host,
       port: puerto,
       secure,
-      ...(usuario && clave ? { auth: { user: usuario, pass: clave } } : {}),
+      ...(user && clave ? { auth: { user: user, pass: clave } } : {}),
       connectionTimeout: TIMEOUT_ENVIO_MS,
       greetingTimeout: TIMEOUT_ENVIO_MS,
       socketTimeout: TIMEOUT_ENVIO_MS,

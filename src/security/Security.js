@@ -111,7 +111,7 @@ class Security {
   loadPermission = async () => {
     this.refreshBo();
 
-    const [metodos, opciones] = await Promise.all([
+    const [metodos, options] = await Promise.all([
       this.db.query(queries.loadPermissionMethods),
       this.db.query(queries.loadPermissionOptions),
     ]);
@@ -125,7 +125,7 @@ class Security {
     }
 
     const mapasOpciones = new Map();
-    for (const fila of opciones.rows) {
+    for (const fila of options.rows) {
       mapasOpciones.set(llaveOpcion(fila.subsistema, fila.opcion, fila.perfil_id), {
         id: fila.opcion_id,
         nombre: fila.opcion,
@@ -180,7 +180,7 @@ class Security {
     req.session = req.session ?? {};
     req.session.userID = payload.sub;
     req.session.userName = payload.userName ?? null;
-    req.session.profiles = Array.isArray(payload.perfiles) ? payload.perfiles : [];
+    req.session.profiles = Array.isArray(payload.profiles) ? payload.profiles : [];
     req.session.detallesPerfiles = [];
     req.session.origin = "access_token";
   };
@@ -230,32 +230,32 @@ class Security {
       };
     }
     if (req?.session?.userID) {
-      const usuarioId = req.session.userID;
-      const { rows } = await this.db.query(queries.findSessionState, [usuarioId]);
+      const userId = req.session.userID;
+      const { rows } = await this.db.query(queries.findSessionState, [userId]);
       const estado = rows[0];
 
       if (!estado?.activo) {
         await new Promise((resolve, reject) => {
           req.session.destroy((error) => (error ? reject(error) : resolve()));
         });
-        console.warn(`401: la sesión del usuario ${usuarioId} ya no es válida.`);
+        console.warn(`401: la sesión del user ${userId} ya no es válida.`);
         return {
           status: 401,
           body: { error: "Debes iniciar sesión." },
         };
       }
 
-      req.session.profiles = Array.isArray(estado.perfiles) ? estado.perfiles : [];
-      req.session.detallesPerfiles = Array.isArray(estado.perfiles_detalle)
-        ? estado.perfiles_detalle
+      req.session.profiles = Array.isArray(estado.profiles) ? estado.profiles : [];
+      req.session.detallesPerfiles = Array.isArray(estado.profiles_detalle)
+        ? estado.profiles_detalle
         : [];
       req.session.debeCambiarClave = Boolean(estado.debe_cambiar_clave);
     } else {
       await this.#hidratarDesdeAccess(req);
     }
 
-    const perfiles = Array.isArray(req?.session?.profiles) ? req.session.profiles : [];
-    const perfilesEfectivos = perfiles;
+    const profiles = Array.isArray(req?.session?.profiles) ? req.session.profiles : [];
+    const profilesEfectivos = profiles;
 
     const esMetodoSesionAnonimo =
       subsystem === "Session" &&
@@ -309,7 +309,7 @@ class Security {
       esGetOptionsAnonimo ||
       esRecuperacionAnonima ||
       esVerificarDisponibilidadAnonima ||
-      perfilesEfectivos.some((perfilId) =>
+      profilesEfectivos.some((perfilId) =>
         this.getPermissionMethod(llaveMetodo(subsystem, clase, method, perfilId)),
       );
 
@@ -325,7 +325,7 @@ class Security {
       }
 
       console.warn(
-        `403: ${subsystem}/${clase}/${method} sin permiso para los perfiles [${perfiles}].`,
+        `403: ${subsystem}/${clase}/${method} sin permiso para los profiles [${profiles}].`,
       );
       return {
         status: 403,

@@ -60,19 +60,19 @@ const USUARIO_OK = {
 // (cada una: { subsistema, opcion_id, opcion, orden, descripcion, perfil_id });
 // los intentos/bloqueos que se registran en memoria.
 function crearDbFalso({
-  usuario = USUARIO_OK,
-  perfiles = [1, 2],
+  user = USUARIO_OK,
+  profiles = [1, 2],
   publicoId = null,
-  opciones = [],
-  sesionPorUsuario = null,
-  perfilesActivos = null,
+  options = [],
+  sessionPorUsuario = null,
+  profilesActivos = null,
   nombresPerfil = null,
   refresco = null,
 } = {}) {
   const llamadas = [];
   const estado = {
-    intentos: usuario?.intentos_fallidos ?? 0,
-    bloqueadoHasta: usuario?.bloqueado_hasta ?? null,
+    intentos: user?.intentos_fallidos ?? 0,
+    bloqueadoHasta: user?.bloqueado_hasta ?? null,
   };
 
   const dbFalso = {
@@ -93,46 +93,46 @@ function crearDbFalso({
         };
       }
       if (texto === queries.loadPermissionOptions) {
-        return { rows: opciones };
+        return { rows: options };
       }
-      if (texto === queries.findUserByUsername || (typeof texto === "string" && texto.includes("FROM usuario u") && texto.includes("JOIN persona p") && texto.includes("WHERE u.username"))) {
+      if (texto === queries.findUserByUsername || (typeof texto === "string" && texto.includes("FROM user u") && texto.includes("JOIN persona p") && texto.includes("WHERE u.username"))) {
         // Refleja el estado mutable: una prueba puede vencer un bloqueo y
         // volver a intentar sin recrear la base falsa.
         return {
-          rows: usuario
+          rows: user
             ? [{
-                ...usuario,
+                ...user,
                 intentos_fallidos: estado.intentos,
                 bloqueado_hasta: estado.bloqueadoHasta,
               }]
             : [],
         };
       }
-      if (texto === queries.findProfilesByUserId || (typeof texto === "string" && texto.includes("FROM usuario_perfil up") && texto.includes("JOIN perfil pf") && texto.includes("WHERE up.usuario_id"))) {
+      if (texto === queries.findProfilesByUserId || (typeof texto === "string" && texto.includes("FROM user_perfil up") && texto.includes("JOIN perfil pf") && texto.includes("WHERE up.user_id"))) {
         return {
-          rows: perfiles.map((perfil_id) => ({
+          rows: profiles.map((perfil_id) => ({
             perfil_id,
-            nombre_perfil: perfil_id === 2 ? "Superusuario" : `Perfil ${perfil_id}`,
+            nombre_perfil: perfil_id === 2 ? "Superuser" : `Perfil ${perfil_id}`,
           })),
         };
       }
       if (texto === queries.findSessionState) {
-        const configurada = sesionPorUsuario?.[params[0]];
+        const configurada = sessionPorUsuario?.[params[0]];
         return {
           rows: [
             configurada ?? {
               activo: true,
-              perfiles,
-              perfiles_detalle: perfiles.map((id) => ({
+              profiles,
+              profiles_detalle: profiles.map((id) => ({
                 id,
-                nombre: id === 2 ? "Superusuario" : `Perfil ${id}`,
+                nombre: id === 2 ? "Superuser" : `Perfil ${id}`,
               })),
-              debe_cambiar_clave: Boolean(usuario?.debe_cambiar_clave),
+              debe_cambiar_clave: Boolean(user?.debe_cambiar_clave),
             },
           ],
         };
       }
-      if (texto === queries.registerFailedAttempt || (typeof texto === "string" && texto.includes("UPDATE usuario") && texto.includes("intentos_fallidos") && texto.includes("make_interval"))) {
+      if (texto === queries.registerFailedAttempt || (typeof texto === "string" && texto.includes("UPDATE user") && texto.includes("intentos_fallidos") && texto.includes("make_interval"))) {
         estado.intentos += 1;
         if (estado.intentos >= params[2]) {
           // Igual que el SQL: al bloquear, el contador vuelve a 0.
@@ -143,7 +143,7 @@ function crearDbFalso({
           rows: [{ intentos_fallidos: estado.intentos, bloqueado_hasta: estado.bloqueadoHasta }],
         };
       }
-      if (texto === queries.resetAttemptsAndAccess || (typeof texto === "string" && texto.includes("ultimo_acceso") && texto.includes("UPDATE usuario"))) {
+      if (texto === queries.resetAttemptsAndAccess || (typeof texto === "string" && texto.includes("ultimo_acceso") && texto.includes("UPDATE user"))) {
         estado.intentos = 0;
         estado.bloqueadoHasta = null;
         return { rows: [{ id: params[0] }] };
@@ -151,13 +151,13 @@ function crearDbFalso({
       if (texto === queries.existePersona || (typeof texto === "string" && texto.includes("EXISTS (SELECT 1 FROM persona WHERE cedula"))) {
         return { rows: [{ cedula: false, email: false }] };
       }
-      if (texto === queries.existeUsuario || (typeof texto === "string" && texto.includes("EXISTS (SELECT 1 FROM usuario WHERE username"))) {
+      if (texto === queries.existeUsuario || (typeof texto === "string" && texto.includes("EXISTS (SELECT 1 FROM user WHERE username"))) {
         return { rows: [{ username: false }] };
       }
       if (texto === queries.findActiveProfilesByIds || (typeof texto === "string" && texto.includes("FROM perfil") && texto.includes("ANY($1::int[])"))) {
-        const ids = perfilesActivos ?? params[0];
+        const ids = profilesActivos ?? params[0];
         const nombre = (id) =>
-          nombresPerfil?.[id] ?? (id === 2 ? "Superusuario" : `Perfil ${id}`);
+          nombresPerfil?.[id] ?? (id === 2 ? "Superuser" : `Perfil ${id}`);
         return {
           rows: ids.map((valor) =>
             typeof valor === "object"
@@ -169,17 +169,17 @@ function crearDbFalso({
       if (texto === queries.insertPersona || (typeof texto === "string" && texto.includes("INSERT INTO persona"))) {
         return { rows: [{ id: 100 }] };
       }
-      if (texto === queries.insertUsuario || (typeof texto === "string" && texto.includes("INSERT INTO usuario (persona_id, username"))) {
+      if (texto === queries.insertUsuario || (typeof texto === "string" && texto.includes("INSERT INTO user (persona_id, username"))) {
         return { rows: [{ id: 200, username: params[1], persona_id: params[0] }] };
       }
-      if (texto === queries.insertUsuarioPerfil || (typeof texto === "string" && texto.includes("INSERT INTO usuario_perfil"))) {
+      if (texto === queries.insertUsuarioPerfil || (typeof texto === "string" && texto.includes("INSERT INTO user_perfil"))) {
         llamadas.push({ texto, params, tipo: 'insertUsuarioPerfil' });
         return { rows: [] };
       }
-      if (texto === queries.findPasswordHashById || texto.includes("SELECT password_hash") && texto.includes("FROM usuario")) {
-        return { rows: [{ password_hash: usuario?.password_hash ?? HASH_CLAVE }] };
+      if (texto === queries.findPasswordHashById || texto.includes("SELECT password_hash") && texto.includes("FROM user")) {
+        return { rows: [{ password_hash: user?.password_hash ?? HASH_CLAVE }] };
       }
-      if (texto === queries.updatePassword || texto.includes("UPDATE usuario") && texto.includes("SET password_hash")) {
+      if (texto === queries.updatePassword || texto.includes("UPDATE user") && texto.includes("SET password_hash")) {
         return { rows: [{ id: params[1] }] };
       }
       if (texto === queries.insertRefreshToken || (typeof texto === "string" && texto.includes("INSERT INTO refresh_token"))) {
@@ -208,36 +208,36 @@ function crearDbFalso({
 // ---------------------------------------------------------------------------
 
 function crearSesionFalsa(inicial = {}) {
-  const sesion = { ...inicial };
+  const session = { ...inicial };
 
-  sesion.regenerate = (callback) => {
-    for (const clave of Object.keys(sesion)) {
+  session.regenerate = (callback) => {
+    for (const clave of Object.keys(session)) {
       if (clave !== "regenerate" && clave !== "save" && clave !== "destroy") {
-        delete sesion[clave];
+        delete session[clave];
       }
     }
     callback(null);
   };
 
-  sesion.save = (callback) => {
+  session.save = (callback) => {
     callback(null);
   };
 
-  sesion.destroy = (callback) => {
-    for (const clave of Object.keys(sesion)) {
-      delete sesion[clave];
+  session.destroy = (callback) => {
+    for (const clave of Object.keys(session)) {
+      delete session[clave];
     }
-    sesion.destruida = true;
+    session.destruida = true;
     callback(null);
   };
 
-  return sesion;
+  return session;
 }
 
 function crearReq(inicial = {}) {
   const inicialSesion = crearSesionFalsa(inicial);
   const req = {};
-  let sesion = inicialSesion;
+  let session = inicialSesion;
 
   // express-session deja req.session en undefined tras destroy(); el
   // handler de /api/execute usa justamente eso para limpiar la cookie.
@@ -245,10 +245,10 @@ function crearReq(inicial = {}) {
     configurable: true,
     enumerable: true,
     get() {
-      return sesion?.destruida ? undefined : sesion;
+      return session?.destruida ? undefined : session;
     },
     set(valor) {
-      sesion = valor;
+      session = valor;
     },
   });
 
@@ -294,10 +294,10 @@ function crearResHttp() {
 }
 
 // Simula una petición a la cookie store: la sesión viaja en la cookie.
-function peticion(sesionInicial = {}) {
+function peticion(sessionInicial = {}) {
   const req = {
     sessionID: "sid-fijo",
-    session: crearSesionFalsa(sesionInicial),
+    session: crearSesionFalsa(sessionInicial),
   };
   const res = crearResHttp();
   return new Promise((resolve) => {

@@ -23,7 +23,7 @@ QUÉ TENÉS QUE HACER (en orden)
 ------------------------------
 1) Entrá a la consola de Neon y creá un branch NUEVO a partir del branch
    donde vive la base del proyecto (el que ya tiene el esquema base y los
-   seeds). Nombre sugerido: verificacion-nomina.
+   seeds). Nombre sugerido: verificacion-payroll.
    - Si el branch estuviera vacío: primero hay que correr db/init.sql y
      db/seed-seguridad.sql (ver paso 3).
 
@@ -33,25 +33,25 @@ QUÉ TENÉS QUE HACER (en orden)
 
 3) Aplicá las migraciones pendientes, EN ESTE ORDEN:
    0. db/init.sql              (solo si el branch está vacío)
-   1. db/seed-seguridad.sql    (perfiles, subsistemas, clases, métodos)
-   2. db/migrations/001_fix_registro.sql
-   3. db/migrations/002_cargos_y_permisos.sql
-   4. db/migrations/003_permisos_sesion.sql
+   1. db/seed-seguridad.sql    (profiles, subsistemas, clases, métodos)
+   2. db/migrations/001_fix_registration.sql
+   3. db/migrations/002_positions_and_permissions.sql
+   4. db/migrations/003_session_permissions.sql
    5. db/migrations/004_payroll.sql
-   6. db/migrations/005_listar_personas.sql
-   7. db/seed-usuario-prueba.sql   (crea admin_prueba / Password123)
+   6. db/migrations/005_list_people.sql
+   7. db/seed-user-prueba.sql   (crea admin_prueba / Password123)
 
    Opción A (recomendada, Bash/Git Bash/WSL/Linux con psql):
      export DATABASE_URL='<cadena-pooled-del-branch>'
      ./scripts/db-setup.sh --with-test-user
    Ese script ya hace: init (si falta), seed de seguridad, 001–005 y el
-   usuario de prueba.
+   user de prueba.
 
    Opción B (consola SQL de Neon): pegá el contenido de cada archivo en el
    orden de arriba.
 
    Nota: el seed de seguridad va ANTES de las migraciones porque las
-   migraciones asignan permisos a perfiles que crea ese seed.
+   migraciones asignan permissions a profiles que crea ese seed.
 
 4) Verificá que quedó bien (en la consola SQL de Neon):
      SELECT nombre FROM subsistema WHERE nombre = 'Payroll';
