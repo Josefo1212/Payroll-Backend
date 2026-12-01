@@ -40,7 +40,7 @@
           "services",
           "db"
         ],
-        "note": "Diez BO de nómina; PayrollWriter comparte el cálculo entre el borrador y el recibo final."
+        "note": "Diez BO de nómina; Cargo administra su catálogo (solo Superusuario muta) y PayrollWriter comparte el cálculo."
       },
       {
         "id": "pre-nomina",
@@ -168,7 +168,7 @@
       "brand": "postgresql",
       "tag": "36 tablas · sesion · pre_nomina* · outbox",
       "pos": [
-        1150,
+        1380,
         220
       ],
       "size": [

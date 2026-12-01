@@ -1,5 +1,8 @@
 import { queries } from "./loader.js";
 import { ErrorNegocio } from "../../errors/ErrorNegocio.js";
+import { textoService } from "../../services/TextoService.js";
+
+const VALOR_HORA_MAXIMO = 999_999_999.99;
 
 export class Cargo {
   #db;
@@ -37,4 +40,132 @@ export class Cargo {
     const { rows } = await this.#db.query(queries.findAllCargosTarifa);
     return rows;
   }
+
+  async listarCargosAdmin() {
+    const { rows } = await this.#db.query(queries.findAllCargosAdmin);
+    return rows.map((fila) => this.#formatearCargo(fila));
+  }
+
+  async crearCargo(nombre, descripcion, valorHoraBase) {
+    const nombreLimpio = textoService.requerido(nombre, "nombre", 100);
+    const descripcionLimpia = textoService.opcional(descripcion, "descripcion", 200);
+    const tarifa = this.#validarValorHora(valorHoraBase);
+
+    try {
+      const duplicado = await this.#db.query(queries.findCargoByNombre, [
+        nombreLimpio,
+      ]);
+      if (duplicado.rows.length > 0) {
+        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+      }
+
+      const { rows } = await this.#db.query(queries.insertCargo, [
+        nombreLimpio,
+        descripcionLimpia,
+        tarifa,
+      ]);
+
+      return this.#formatearCargo(rows[0]);
+    } catch (error) {
+      if (error?.code === "23505") {
+        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+      }
+      throw error;
+    }
+  }
+
+  async editarCargo(cargoId, nombre, descripcion, valorHoraBase) {
+    const id = this.#validarId(cargoId);
+    const nombreLimpio = textoService.requerido(nombre, "nombre", 100);
+    const descripcionLimpia = textoService.opcional(descripcion, "descripcion", 200);
+    const tarifa = this.#validarValorHora(valorHoraBase);
+    await this.#exigirCargo(id);
+
+    try {
+      const duplicado = await this.#db.query(queries.findCargoByNombreExcepto, [
+        nombreLimpio,
+        id,
+      ]);
+      if (duplicado.rows.length > 0) {
+        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+      }
+
+      const { rows } = await this.#db.query(queries.updateCargo, [
+        nombreLimpio,
+        descripcionLimpia,
+        tarifa,
+        id,
+      ]);
+
+      return this.#formatearCargo(rows[0]);
+    } catch (error) {
+      if (error?.code === "23505") {
+        throw new ErrorNegocio("Ya existe un cargo con ese nombre.", 409);
+      }
+      throw error;
+    }
+  }
+
+  async cambiarEstadoCargo(cargoId, activo) {
+    const id = this.#validarId(cargoId);
+    if (typeof activo !== "boolean") {
+      throw new ErrorNegocio("activo debe ser un booleano.", 400);
+    }
+
+    const cargo = await this.#exigirCargo(id);
+    if (cargo.activo === activo) {
+      return { ...this.#formatearCargo(cargo), cambio: false };
+    }
+
+    const { rows } = await this.#db.query(queries.updateCargoActivo, [activo, id]);
+    return { ...this.#formatearCargo(rows[0]), cambio: true };
+  }
+
+  #formatearCargo = (fila) => ({
+    id: fila.id,
+    nombre: fila.nombre,
+    descripcion: fila.descripcion ?? null,
+    valor_hora_base: fila.valor_hora_base ?? null,
+    activo: fila.activo,
+    contratos: Number(fila.contratos ?? 0),
+    contratosActivos: Number(fila.contratos_activos ?? 0),
+  });
+
+  #validarId = (valor) => {
+    const numerico =
+      typeof valor === "number" ||
+      (typeof valor === "string" && valor.trim() !== "");
+    const id = numerico ? Number(valor) : Number.NaN;
+
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new ErrorNegocio("cargoId debe ser un id entero positivo.", 400);
+    }
+
+    return id;
+  };
+
+  #validarValorHora = (valor) => {
+    if (valor === undefined || valor === null || valor === "") {
+      return null;
+    }
+
+    const monto = Number(valor);
+    if (!Number.isFinite(monto) || monto < 0 || monto > VALOR_HORA_MAXIMO) {
+      throw new ErrorNegocio(
+        `El valor hora base debe ser un número entre 0 y ${VALOR_HORA_MAXIMO}.`,
+        400,
+      );
+    }
+
+    return monto.toFixed(2);
+  };
+
+  #exigirCargo = async (id) => {
+    const { rows } = await this.#db.query(queries.findCargoAdminById, [id]);
+    const cargo = rows[0];
+    if (!cargo) {
+      throw new ErrorNegocio("El cargo no existe.", 404);
+    }
+    return cargo;
+  };
 }

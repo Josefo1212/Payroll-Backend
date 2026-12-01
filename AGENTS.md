@@ -271,6 +271,22 @@ la 020 creó las tablas/enums/clase/métodos y la 021 corrigió los permisos de
 E2E real **12/12** con usuario desechable y limpieza verificada.
 **Pendiente:** la pantalla del front y refrescar `graphify`.
 
+**Administración de cargos (2026-11-30):** `Payroll/Cargo` suma
+`listarCargosAdmin`, `crearCargo`, `editarCargo` y `cambiarEstadoCargo`, con
+`textoService` para nombre (100) y descripción (200) y tarifa opcional entre
+0 y 999999999.99 con dos decimales. Los cuatro métodos son de
+`Superusuario`; `Administrador` solo lista el catálogo completo y `RRHH`
+conserva `listarCargosTarifa`. La migración `db/migrations/026_cargos_admin.sql`
+recupera lo ya aplicado en Neon (métodos 190–193), revoca explícitamente las
+mutaciones a no-Superusuario y es idempotente (verificada dos veces con
+`ROLLBACK`: 97 métodos y 245 permisos antes y después). No hay cambio de
+esquema ni opción de menú nueva: `Payroll/Cargos` ya existía para
+`Superusuario` y `Administrador`. `pnpm test` **367/367** y verificación real
+**24/24** con cargo temporal limpiado. Front: `CargoService` y `CargosPage`
+con guard por `hasProfile(user, 'Superusuario')`; `pnpm build` y `pnpm test`
+**93/93**. Diagrama `archify` refrescado (finalize showcase y visual-check en
+1440×900 y 2048×1320).
+
 **Pendiente:** el endpoint del menú y el front (Fase 5), la pantalla
 `/payroll/pre-nomina` y los contratos de resumen, PDF y despidos (el documento
 `PROMPT-FRONT-NOMINA.md` del repo del front), y migrar las consultas de
@@ -844,6 +860,26 @@ se agrega una nueva que la reemplaza.
   `console.error` después de envuelto, un fallo del archivo entraría en
   recursión. `LOG_FILE` permite cambiar la ruta; por defecto es
   `Logs/SystemLogs.txt` y la carpeta se crea con `mkdir(..., { recursive: true })`.
+- **El catálogo de cargos se administra como el de perfiles, sin nueva opción
+  de menú.** `Payroll/Cargo` expone cuatro métodos: `Superusuario` los tiene
+  todos, `Administrador` solo `listarCargosAdmin` y `RRHH` mantiene
+  `listarCargosTarifa` para los selectores de nómina. Motivo: administrar
+  el catálogo no cambia la topología ni el menú; agregar una opción habría
+  duplicado `Payroll/Cargos`, que ya estaba concedida a los dos perfiles que
+  deben ver la pantalla.
+- **La migración 026 revoca los permisos que una base nueva sí heredaría.**
+  La 004 concedía todos los métodos de `Payroll` a `RRHH` y `Administrador`;
+  en Neon los métodos nuevos nacieron sin permisos, pero en una instalación
+  limpia la herencia los habría dado. Un `DELETE` explícito de
+  `permiso_metodo` para no-Superusuario deja el mismo resultado en ambos
+  caminos. Motivo: la migración ya estaba aplicada en la BD viva y sólo se
+  recuperaba el archivo SQL; no se podía asumir el estado de una base
+  sembrada desde cero.
+- **Desactivar no borra el cargo.** `cambiarEstadoCargo` es idempotente y
+  devuelve `cambio: false` cuando el estado ya era el pedido; el listado
+  incluye inactivos y cuenta contratos totales y vigentes. Motivo: el
+  histórico de contratos y recibos apunta al cargo; borrarlo rompería FKs y
+  ocultar los cargos antiguos haría imposible explicar recibos viejos.
 
 ### 2026-11-29
 

@@ -788,3 +788,43 @@ CORS, headers, manejo de errores y cifrado de datos sensibles.
   `...,INFO,index.js,Server is running on port 3123` y el apagado por `SIGTERM`.
   No se actualizó `archify-out/` ni `graphify-out/` porque las skills no están
   instaladas en este entorno.
+
+## 2026-11-30 — Administración de cargos
+
+- **Migración recuperada.** Neon ya tenía los métodos 190–193 de
+  `Payroll/Cargo` (`listarCargosAdmin`, `crearCargo`, `editarCargo`,
+  `cambiarEstadoCargo`) y sus permisos, pero el SQL no estaba en el repo.
+  `db/migrations/026_cargos_admin.sql` los siembra con `ON CONFLICT DO NOTHING`,
+  revoca explícitamente `actualizarValorHora` y las tres mutaciones nuevas a
+  todo perfil que no sea `Superusuario`, y concede el listado a
+  `Administrador`. No hay DDL ni opción de menú: `Payroll/Cargos` (id 18) ya
+  estaba activa para `Superusuario` y `Administrador`.
+- **Idempotencia verificada sin mutar la BD viva.** El SQL se ejecutó dos veces
+  dentro de una transacción con `ROLLBACK`: 97 métodos y 245 permisos antes,
+  después de la primera ejecución y después de la segunda. Eso confirma que la
+  migración puede re-ejecutarse sobre Neon o correrse en un branch nuevo sin
+  duplicar filas ni quitar permisos a `Superusuario`.
+- **BO y consultas.** `Cargo.js` valida el nombre (2–100) y la descripción
+  (hasta 200) con `textoService`, y la tarifa opcional con dos decimales entre
+  0 y 999999999.99. `crearCargo` y `editarCargo` traducen el `23505` a `409`;
+  duplicados y cargo inexistente se detectan antes de escribir.
+  `cambiarEstadoCargo` es idempotente (`cambio: false`) y el listado trae
+  activos e inactivos con contratos totales y vigentes. `pnpm test`
+  **367/367** (10 pruebas nuevas en `test/cargos.test.js`).
+- **Verificación real sobre Neon.** 24 comprobaciones con `admin_prueba`
+  (Superusuario) y `rosa_vargas` (RRHH): permisos del mapa, listado, crear,
+  editar, desactivar (visible en el listado), reactivar, duplicado `409`,
+  `403` de RRHH para mutar y `200` para `listarCargosTarifa`. El cargo temporal
+  se borró y se comprobó que no quedó ninguna fila.
+- **Front.** `CargoService` expone los cuatro métodos y `CargosPage` pasó de
+  tarifa editable a catálogo administrable: botón `Nuevo cargo`, modales de
+  alta/edición y confirmación de baja, badge de estado, contador de contratos
+  y aviso cuando la baja afecta contratos vigentes. La guarda es por
+  `hasProfile(user, 'Superusuario')` porque `Administrador` comparte el rol
+  `superuser`; los demás perfiles ven la tabla en solo lectura. `pnpm build`
+  y `pnpm test` **93/93** (3 pruebas nuevas del servicio).
+- **Diagrama.** Se actualizó la nota de la vista `Payroll` para mencionar que
+  `Cargo` administra su catálogo y solo Superusuario muta. `finalize` con
+  perfil `showcase` pasó (0 errores, 0 advertencias) y el `visual-check`
+  pasó en 1440×900 y 2048×1320, ambos temas. Queda pendiente refrescar
+  `graphify`.

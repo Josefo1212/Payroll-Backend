@@ -28,6 +28,50 @@ updateCargoValorHora: |
    WHERE id = $2
    RETURNING id, nombre, valor_hora_base
 
+findAllCargosAdmin: |
+  SELECT c.id, c.nombre, c.descripcion, c.valor_hora_base, c.activo,
+         (SELECT COUNT(*) FROM contrato ct WHERE ct.cargo_id = c.id) AS contratos,
+         (SELECT COUNT(*) FROM contrato ct
+           WHERE ct.cargo_id = c.id AND ct.estado = 'VIGENTE') AS contratos_activos
+    FROM cargo c
+   ORDER BY c.activo DESC, c.nombre
+
+findCargoAdminById: |
+  SELECT c.id, c.nombre, c.descripcion, c.valor_hora_base, c.activo,
+         (SELECT COUNT(*) FROM contrato ct WHERE ct.cargo_id = c.id) AS contratos,
+         (SELECT COUNT(*) FROM contrato ct
+           WHERE ct.cargo_id = c.id AND ct.estado = 'VIGENTE') AS contratos_activos
+    FROM cargo c
+   WHERE c.id = $1
+
+findCargoByNombre: |
+  SELECT id, nombre
+    FROM cargo
+   WHERE LOWER(nombre) = LOWER($1)
+
+findCargoByNombreExcepto: |
+  SELECT id, nombre
+    FROM cargo
+   WHERE LOWER(nombre) = LOWER($1)
+     AND id <> $2
+
+insertCargo: |
+  INSERT INTO cargo (nombre, descripcion, valor_hora_base, activo)
+  VALUES ($1, $2, $3, true)
+  RETURNING id, nombre, descripcion, valor_hora_base, activo
+
+updateCargo: |
+  UPDATE cargo
+     SET nombre = $1, descripcion = $2, valor_hora_base = $3
+   WHERE id = $4
+  RETURNING id, nombre, descripcion, valor_hora_base, activo
+
+updateCargoActivo: |
+  UPDATE cargo
+     SET activo = $1
+   WHERE id = $2
+  RETURNING id, nombre, descripcion, valor_hora_base, activo
+
 # ---------------------------------------------------------------------------
 # Registro de horas
 # ---------------------------------------------------------------------------
