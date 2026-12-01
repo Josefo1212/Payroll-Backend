@@ -5,7 +5,7 @@ import { esSuperusuario, usuarioIdDeSesion } from "./_scope.js";
 import { aFechaISO, esFechaISOValida } from "./_dates.js";
 import { emailService, sanearError } from "../../services/EmailService.js";
 import { emailWorker } from "../../services/EmailWorker.js";
-import { plantillaEmailService } from "../../services/PlantillaEmailService.js";
+import { plantillaEmailService } from "../../services/EmailTemplateService.js";
 import {
   cuerpoHtml,
   esEmailValido,
@@ -416,7 +416,7 @@ class Email {
 
   async actualizarEmail(personaId, email) {
     exigirUuid(personaId, "personaId");
-    const email = validarEmail(email);
+    const correo = validarEmail(email);
     const { rows: personas } = await this.db.query(queries.findPersonaParaEmail, [
       personaId,
     ]);
@@ -426,7 +426,7 @@ class Email {
     try {
       const { rows } = await this.db.query(queries.actualizarEmailPersona, [
         personaId,
-        email,
+        correo,
       ]);
       return { persona: rows[0] };
     } catch (error) {

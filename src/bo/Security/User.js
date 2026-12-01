@@ -7,8 +7,8 @@ import { passwordService } from "../../services/PasswordService.js";
 import { tokenService } from "../../services/TokenService.js";
 import { textoService } from "../../services/TextService.js";
 import {
-  normalizarEmail,
-  validarEmail,
+  normalizarEmail as normalizarEmailBase,
+  validarEmail as validarEmailBase,
 } from "../../services/NotificationService.js";
 import { crearLimiteDeConsultas } from "../../middlewares/rateLimit.js";
 import { CORREO_MAX } from "../../config/security.js";
@@ -85,7 +85,7 @@ const validarOpcion = (valor, campo, permitidos) => {
   return valor;
 };
 
-const validarEmail = (valor) => validarEmail(valor, { opcional: true });
+const validarEmail = (valor) => validarEmailBase(valor, { opcional: true });
 
 // Estas dos validaciones las comparte el registro con la consulta temprana de
 // disponibilidad: si el formulario avisa "ocupado" pero el alta responde 400
@@ -105,7 +105,7 @@ const validarUsername = (valor) => {
 };
 
 export const normalizarUsername = validarUsername;
-export const normalizarEmail = (valor) => normalizarEmail(valor);
+export const normalizarEmail = (valor) => normalizarEmailBase(valor);
 
 // Forma única para el 200 de disponibilidad y para el 409 de registrar: el
 // front consume `campos` sin adivinar qué consulta originó el conflicto.

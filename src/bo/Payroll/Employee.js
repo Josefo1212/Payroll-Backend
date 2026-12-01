@@ -9,7 +9,7 @@ import {
   notificacionService,
   validarEmail,
 } from "../../services/NotificationService.js";
-import { plantillaEmailService } from "../../services/PlantillaEmailService.js";
+import { plantillaEmailService } from "../../services/EmailTemplateService.js";
 import { Email } from "./Email.js";
 
 const ESTADOS = new Set(["ACTIVO", "INACTIVO", "TODOS"]);

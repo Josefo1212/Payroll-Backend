@@ -3,7 +3,7 @@ import { queries } from "./loader.js";
 import { BusinessError } from "../../errors/BusinessError.js";
 import { PayrollWriter } from "./PayrollWriter.js";
 import { textoService } from "../../services/TextService.js";
-import { plantillaEmailService } from "../../services/PlantillaEmailService.js";
+import { plantillaEmailService } from "../../services/EmailTemplateService.js";
 import {
   notificacionService,
   esEmailValido,
