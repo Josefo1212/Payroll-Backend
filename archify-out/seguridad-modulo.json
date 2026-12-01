@@ -1,0 +1,586 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Módulo de Seguridad · Nómina",
+    "subtitle": "Autorización por perfiles, mapas en memoria, menú y administración RBAC",
+    "output": ".archify/architecture-security-20261201-015124/seguridad-modulo.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "repository": {
+      "url": "https://github.com/Josefo1212/Payroll-Backend",
+      "provider": "github",
+      "revision": "51c972d836ada35ae3099ef9f7e4b23f38003181"
+    },
+    "legend": {
+      "mode": "all",
+      "entries": {
+        "frontend": {
+          "label": "Frontend / UI"
+        },
+        "backend": {
+          "label": "Backend / BO"
+        },
+        "database": {
+          "label": "PostgreSQL / Neon"
+        },
+        "security": {
+          "label": "Seguridad / control"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "flujo-ejecucion",
+        "label": "01 Flujo /execute",
+        "focus": [
+          "frontAdmin",
+          "apiClient",
+          "apiExecute",
+          "csrf",
+          "securityCore",
+          "boCache",
+          "permMethodMap",
+          "db"
+        ],
+        "note": "Toda acción de negocio entra por POST /api/execute: valida forma, sesión/cambio clave, permiso y luego reflexión."
+      },
+      {
+        "id": "mapas-permisos",
+        "label": "02 Mapas en memoria",
+        "focus": [
+          "securityCore",
+          "permMethodMap",
+          "permOptionMap",
+          "permissionKey",
+          "db",
+          "dbPermisos"
+        ],
+        "note": "Security carga permisos al arrancar y los consulta O(1). Admin actualiza BD y refresca mapas en caliente."
+      },
+      {
+        "id": "menu-opciones",
+        "label": "03 Menú por perfil",
+        "focus": [
+          "frontMenu",
+          "apiClient",
+          "apiExecute",
+          "securityCore",
+          "menuBo",
+          "permOptionMap",
+          "dbPermisos"
+        ],
+        "note": "Menu.getOptions devuelve solo opciones del perfil activo validado contra la sesión; el front cachea por perfil."
+      },
+      {
+        "id": "admin-rbac",
+        "label": "04 Admin RBAC",
+        "focus": [
+          "frontAdmin",
+          "apiClient",
+          "apiExecute",
+          "securityCore",
+          "adminBo",
+          "permMethodMap",
+          "permOptionMap",
+          "dbPermisos"
+        ],
+        "note": "Admin gestiona perfiles, opciones y permisos método/opción. Superusuario tiene guardas anti-bloqueo."
+      },
+      {
+        "id": "usuarios-clave",
+        "label": "05 Usuarios y clave",
+        "focus": [
+          "frontAdmin",
+          "apiClient",
+          "apiExecute",
+          "securityCore",
+          "userBo",
+          "dbUsuarios",
+          "db"
+        ],
+        "note": "User registra, asigna perfiles, valida disponibilidad y cambia clave revocando refresh tokens."
+      }
+    ]
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "frontMenu",
+      "type": "frontend",
+      "label": "Sidebar / menú",
+      "sublabel": "menuStore.ts",
+      "tag": "cache por perfil activo"
+    },
+    {
+      "id": "frontAdmin",
+      "type": "frontend",
+      "label": "Pantallas Security",
+      "sublabel": "Perfiles/Permisos/Opciones/Usuarios",
+      "tag": "RoleRoute + perfil"
+    },
+    {
+      "id": "apiClient",
+      "type": "frontend",
+      "label": "apiClient.execute",
+      "sublabel": "POST /execute wrapper",
+      "tag": "credentials: include"
+    },
+    {
+      "id": "apiExecute",
+      "type": "backend",
+      "label": "POST /api/execute",
+      "sublabel": "routes.js",
+      "tag": "único punto de entrada",
+      "sources": [
+        {
+          "path": "src/routes/routes.js",
+          "line": 1,
+          "end_line": 19,
+          "label": "ruta execute"
+        }
+      ]
+    },
+    {
+      "id": "csrf",
+      "type": "security",
+      "label": "CSRF por origen",
+      "sublabel": "csrf.js + http.js",
+      "tag": "métodos con estado",
+      "sources": [
+        {
+          "path": "src/middlewares/csrf.js",
+          "line": 1,
+          "end_line": 38,
+          "label": "verificarOrigen"
+        },
+        {
+          "path": "src/app.js",
+          "line": 35,
+          "end_line": 99,
+          "label": "montaje middlewares"
+        }
+      ]
+    },
+    {
+      "id": "securityCore",
+      "type": "security",
+      "label": "Security.executeMethod",
+      "sublabel": "Security.js",
+      "tag": "forma→permiso→reflexión→BO",
+      "sources": [
+        {
+          "path": "src/security/Security.js",
+          "line": 169,
+          "end_line": 397,
+          "label": "hidratación, guardas y dispatch"
+        }
+      ]
+    },
+    {
+      "id": "permMethodMap",
+      "type": "security",
+      "label": "PermissionMethodMap",
+      "sublabel": "en memoria",
+      "tag": "O(1) por llave método",
+      "sources": [
+        {
+          "path": "src/security/Security.js",
+          "line": 26,
+          "end_line": 168,
+          "label": "mapas y setters"
+        }
+      ]
+    },
+    {
+      "id": "permOptionMap",
+      "type": "security",
+      "label": "PermissionOptionMap",
+      "sublabel": "en memoria",
+      "tag": "O(1) opciones menú",
+      "sources": [
+        {
+          "path": "src/security/Security.js",
+          "line": 26,
+          "end_line": 210,
+          "label": "mapas y getOptionsByProfiles"
+        }
+      ]
+    },
+    {
+      "id": "permissionKey",
+      "type": "security",
+      "label": "PermissionKeyService",
+      "sublabel": "llaves normalizadas",
+      "tag": "Subsistema_Clase_metodo_perfil",
+      "sources": [
+        {
+          "path": "src/services/PermissionKeyService.js",
+          "line": 1,
+          "end_line": 7,
+          "label": "llaveMetodo/llaveOpcion"
+        }
+      ]
+    },
+    {
+      "id": "boCache",
+      "type": "backend",
+      "label": "ClaseCache / BOMap",
+      "sublabel": "reflexión dinámica",
+      "tag": "import() + hasOwnProperty",
+      "sources": [
+        {
+          "path": "src/security/Security.js",
+          "line": 24,
+          "end_line": 110,
+          "label": "buildBoMap y cache"
+        }
+      ]
+    },
+    {
+      "id": "menuBo",
+      "type": "backend",
+      "label": "Menu BO",
+      "sublabel": "Security/Menu.js",
+      "tag": "getOptions(perfilId)",
+      "sources": [
+        {
+          "path": "src/bo/Security/Menu.js",
+          "line": 1,
+          "end_line": 60,
+          "label": "menú por perfil activo"
+        }
+      ]
+    },
+    {
+      "id": "adminBo",
+      "type": "backend",
+      "label": "Admin BO",
+      "sublabel": "Security/Admin.js",
+      "tag": "perfiles, opciones, permisos",
+      "sources": [
+        {
+          "path": "src/bo/Security/Admin.js",
+          "line": 1,
+          "end_line": 220,
+          "label": "constantes y catálogo"
+        },
+        {
+          "path": "src/bo/Security/Admin.js",
+          "line": 400,
+          "end_line": 560,
+          "label": "crear/editar/cambiar estado"
+        }
+      ]
+    },
+    {
+      "id": "userBo",
+      "type": "backend",
+      "label": "User BO",
+      "sublabel": "Security/User.js",
+      "tag": "registro, perfiles, clave",
+      "sources": [
+        {
+          "path": "src/bo/Security/User.js",
+          "line": 1,
+          "end_line": 120,
+          "label": "validaciones y disponibilidad"
+        },
+        {
+          "path": "src/bo/Security/User.js",
+          "line": 441,
+          "end_line": 599,
+          "label": "asignar perfiles y cambiar clave"
+        }
+      ]
+    },
+    {
+      "id": "dbPermisos",
+      "type": "database",
+      "label": "Tablas RBAC",
+      "sublabel": "perfil/subsistema/clase/metodo/opcion",
+      "tag": "permiso_metodo + permiso_opcion",
+      "sources": [
+        {
+          "path": "src/bo/Security/queries.yaml",
+          "line": 2,
+          "end_line": 45,
+          "label": "carga mapas y estado sesión"
+        },
+        {
+          "path": "db/init.sql",
+          "line": 73,
+          "end_line": 165,
+          "label": "tablas de seguridad"
+        }
+      ]
+    },
+    {
+      "id": "dbUsuarios",
+      "type": "database",
+      "label": "Usuario y perfiles",
+      "sublabel": "usuario + usuario_perfil",
+      "tag": "N:M perfiles activos"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL / Neon",
+      "sublabel": "db.query/transaction",
+      "brand": "postgresql",
+      "tag": "fuente de verdad"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Cliente Web (otro repo)",
+      "wraps": [
+        "frontMenu",
+        "frontAdmin",
+        "apiClient"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "Puerta de entrada",
+      "wraps": [
+        "apiExecute",
+        "csrf",
+        "securityCore",
+        "permissionKey"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Autorización en memoria",
+      "wraps": [
+        "permMethodMap",
+        "permOptionMap",
+        "boCache"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "BOs de Seguridad",
+      "wraps": [
+        "menuBo",
+        "adminBo",
+        "userBo"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Persistencia PostgreSQL",
+      "wraps": [
+        "dbPermisos",
+        "dbUsuarios",
+        "db"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "ui-api",
+      "from": "frontAdmin",
+      "to": "apiClient",
+      "label": "acción admin",
+      "variant": "emphasis"
+    },
+    {
+      "id": "menu-api",
+      "from": "frontMenu",
+      "to": "apiClient",
+      "label": "pide menú",
+      "variant": "default"
+    },
+    {
+      "id": "api-exec",
+      "from": "apiClient",
+      "to": "apiExecute",
+      "label": "POST /api/execute",
+      "variant": "default"
+    },
+    {
+      "id": "exec-csrf",
+      "from": "apiExecute",
+      "to": "csrf",
+      "label": "origen OK",
+      "variant": "security"
+    },
+    {
+      "id": "csrf-sec",
+      "from": "csrf",
+      "to": "securityCore",
+      "label": "pasa request",
+      "variant": "security"
+    },
+    {
+      "id": "sec-key",
+      "from": "securityCore",
+      "to": "permissionKey",
+      "label": "arma llave",
+      "variant": "dashed"
+    },
+    {
+      "id": "sec-method",
+      "from": "securityCore",
+      "to": "permMethodMap",
+      "label": "¿tiene permiso?",
+      "variant": "security"
+    },
+    {
+      "id": "sec-option",
+      "from": "securityCore",
+      "to": "permOptionMap",
+      "label": "menú/perfiles",
+      "variant": "dashed"
+    },
+    {
+      "id": "sec-cache",
+      "from": "securityCore",
+      "to": "boCache",
+      "label": "carga BO",
+      "variant": "default"
+    },
+    {
+      "id": "sec-menu",
+      "from": "securityCore",
+      "to": "menuBo",
+      "label": "dispatch Menu",
+      "variant": "default"
+    },
+    {
+      "id": "sec-admin",
+      "from": "securityCore",
+      "to": "adminBo",
+      "label": "dispatch Admin",
+      "variant": "default"
+    },
+    {
+      "id": "sec-user",
+      "from": "securityCore",
+      "to": "userBo",
+      "label": "dispatch User",
+      "variant": "default"
+    },
+    {
+      "id": "menu-opt",
+      "from": "menuBo",
+      "to": "permOptionMap",
+      "label": "opciones por perfil",
+      "variant": "dashed"
+    },
+    {
+      "id": "admin-m",
+      "from": "adminBo",
+      "to": "permMethodMap",
+      "label": "set/reload",
+      "variant": "security"
+    },
+    {
+      "id": "admin-o",
+      "from": "adminBo",
+      "to": "permOptionMap",
+      "label": "set/reload",
+      "variant": "security"
+    },
+    {
+      "id": "sec-db",
+      "from": "securityCore",
+      "to": "dbUsuarios",
+      "label": "estado sesión",
+      "variant": "dashed"
+    },
+    {
+      "id": "admin-db",
+      "from": "adminBo",
+      "to": "dbPermisos",
+      "label": "CRUD RBAC",
+      "variant": "default"
+    },
+    {
+      "id": "user-db",
+      "from": "userBo",
+      "to": "dbUsuarios",
+      "label": "usuarios/perfiles/clave",
+      "variant": "default"
+    },
+    {
+      "id": "menu-db",
+      "from": "menuBo",
+      "to": "dbUsuarios",
+      "label": "perfil en sesión",
+      "variant": "dashed"
+    },
+    {
+      "id": "dbp-db",
+      "from": "dbPermisos",
+      "to": "db",
+      "label": "SQL",
+      "variant": "dashed"
+    },
+    {
+      "id": "dbu-db",
+      "from": "dbUsuarios",
+      "to": "db",
+      "label": "SQL",
+      "variant": "dashed"
+    },
+    {
+      "id": "sec-resp",
+      "from": "securityCore",
+      "to": "apiClient",
+      "label": "200/400/401/403/501",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-ui",
+      "from": "apiClient",
+      "to": "frontAdmin",
+      "label": "resultado/errores",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Punto de entrada y contrato",
+      "items": [
+        "POST /api/execute recibe {subsystem,class,method,params}; valida forma alfanumérica y params arreglo.",
+        "Security.executeMethod: hidrata sesión desde access_token, valida usuario activo/debeCambiarClave, verifica permiso y ejecuta BO.",
+        "Respuestas: 400 forma, 401 sin sesión, 403 sin permiso/cambio clave, 501 BO/método no hallado, 200 resultado."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Autorización y guardas",
+      "items": [
+        "PermissionMethodMap y PermissionOptionMap en memoria: carga O(1) al arrancar con loadPermission().",
+        "Llaves: Subsistema_Clase_metodo_perfilId y Subsistema_opcion_perfilId; nombres sin '_' para evitar ambigüedad.",
+        "Guardas: Superusuario protegido, métodos/opciones críticas no se quitan/renombran/desactivan, escalada de privilegios controlada."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Menú y RBAC administrable",
+      "items": [
+        "Menu.getOptions(perfilId): valida perfil entero, pertenece a sesión; devuelve opciones solo de ese perfil activo.",
+        "Admin: CRUD perfiles, opciones, asignación de permisos método/opción; cambios escriben BD y actualizan mapas en caliente.",
+        "Front cachea menú por perfil; refresco forzado invalida caché completa tras cambios de administración."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Tablas y consultas reales",
+      "items": [
+        "Tablas: perfil, usuario_perfil, subsistema, clase, metodo, opcion, permiso_metodo, permiso_opcion, usuario.",
+        "Consultas clave: loadPermissionMethods/Options, findSessionState, findAllActiveMethods, findAllOptionsAdmin, permisos por perfil.",
+        "User: verificarDisponibilidad, registrar, establecerPerfilesUsuario, cambiarClave (revoca refresh tokens)."
+      ]
+    }
+  ]
+}
