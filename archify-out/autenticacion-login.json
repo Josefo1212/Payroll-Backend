@@ -1,0 +1,540 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Autenticación y sesiones · Nómina",
+    "subtitle": "Login, JWT, refresh rotativo, bloqueo, logout y recuperación",
+    "output": ".archify/architecture-auth-20261201-005741/autenticacion-login.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "repository": {
+      "url": "https://github.com/Josefo1212/Payroll-Backend",
+      "provider": "github",
+      "revision": "3f8e9e1df2526100e378b591c57613e2087d9f6f"
+    },
+    "legend": {
+      "mode": "all",
+      "entries": {
+        "frontend": {
+          "label": "Frontend / navegador"
+        },
+        "backend": {
+          "label": "Backend / BO / rutas"
+        },
+        "database": {
+          "label": "PostgreSQL / Neon"
+        },
+        "security": {
+          "label": "Seguridad / control"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "login-exitoso",
+        "label": "01 Login exitoso",
+        "focus": [
+          "usuario",
+          "apiClient",
+          "appCors",
+          "authRoutes",
+          "rateLimit",
+          "sessionBo",
+          "tokenService",
+          "sessionStore",
+          "postgres"
+        ],
+        "note": "Login: apiClient -> /api/login -> rate limit -> Session -> bcrypt/perfiles -> sesión y tokens."
+      },
+      {
+        "id": "errores-bloqueos",
+        "label": "02 Errores y bloqueos",
+        "focus": [
+          "apiClient",
+          "appCors",
+          "authRoutes",
+          "rateLimit",
+          "sessionBo",
+          "tokenService",
+          "postgres"
+        ],
+        "note": "429 por IP, 401 credenciales, 403 inactiva, 423 bloqueada; intentos y bloqueo en usuario."
+      },
+      {
+        "id": "emision-sesion-jwt",
+        "label": "03 Sesión, JWT y cookies",
+        "focus": [
+          "sessionBo",
+          "tokenService",
+          "sessionStore",
+          "postgres",
+          "authRoutes",
+          "apiClient",
+          "usuario"
+        ],
+        "note": "connect.sid en PG, access JWT HS256, refresh aleatorio; en BD solo hash SHA-256 del refresh."
+      },
+      {
+        "id": "refresh-validacion",
+        "label": "04 Refresh y validación",
+        "focus": [
+          "usuario",
+          "apiClient",
+          "authRoutes",
+          "tokenBo",
+          "tokenService",
+          "security",
+          "postgres",
+          "sessionStore"
+        ],
+        "note": "401 dispara /api/refresh; Token rota por familia y revoca reuso. Security hidrata access_token."
+      },
+      {
+        "id": "logout-recuperacion",
+        "label": "05 Logout y recuperación",
+        "focus": [
+          "usuario",
+          "apiClient",
+          "authRoutes",
+          "sessionBo",
+          "tokenBo",
+          "tokenService",
+          "sessionStore",
+          "postgres",
+          "correoWorker"
+        ],
+        "note": "Logout revoca tokens y borra cookies. Recovery usa token hasheado, outbox y revoca todo al restablecer."
+      }
+    ]
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "usuario",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "Navegador",
+      "tag": "cookies httpOnly",
+      "icon": "person"
+    },
+    {
+      "id": "apiClient",
+      "type": "frontend",
+      "label": "apiClient",
+      "sublabel": "Frontend fetch",
+      "tag": "credentials+401 retry"
+    },
+    {
+      "id": "appCors",
+      "type": "security",
+      "label": "App/CORS/CSRF",
+      "sublabel": "app+http+csrf",
+      "tag": "origen y no-store",
+      "sources": [
+        {
+          "path": "src/app.js",
+          "line": 35,
+          "end_line": 99,
+          "label": "middlewares y sesión"
+        },
+        {
+          "path": "src/config/http.js",
+          "line": 9,
+          "end_line": 43,
+          "label": "orígenes/cookie segura"
+        },
+        {
+          "path": "src/middlewares/csrf.js",
+          "line": 14,
+          "end_line": 38,
+          "label": "verificarOrigen"
+        }
+      ]
+    },
+    {
+      "id": "authRoutes",
+      "type": "backend",
+      "label": "Auth Routes",
+      "sublabel": "authRoutes.js",
+      "tag": "/login /refresh /logout",
+      "sources": [
+        {
+          "path": "src/routes/authRoutes.js",
+          "line": 14,
+          "end_line": 74,
+          "label": "endpoints auth"
+        }
+      ]
+    },
+    {
+      "id": "rateLimit",
+      "type": "security",
+      "label": "Rate limit",
+      "sublabel": "rateLimit.js",
+      "tag": "429 por IP",
+      "sources": [
+        {
+          "path": "src/middlewares/rateLimit.js",
+          "line": 53,
+          "end_line": 119,
+          "label": "límite por IP"
+        },
+        {
+          "path": "src/config/security.js",
+          "line": 1,
+          "end_line": 17,
+          "label": "config intentos/ventana"
+        }
+      ]
+    },
+    {
+      "id": "sessionBo",
+      "type": "backend",
+      "label": "Session BO",
+      "sublabel": "Session.js",
+      "tag": "login/logout/me",
+      "sources": [
+        {
+          "path": "src/bo/Session/Session.js",
+          "line": 54,
+          "end_line": 223,
+          "label": "auth, sesión y tokens"
+        }
+      ]
+    },
+    {
+      "id": "tokenBo",
+      "type": "backend",
+      "label": "Token/Recovery",
+      "sublabel": "Token+Recovery BO",
+      "tag": "refresh + reset",
+      "sources": [
+        {
+          "path": "src/bo/Session/Token.js",
+          "line": 19,
+          "end_line": 127,
+          "label": "refresh"
+        },
+        {
+          "path": "src/bo/Session/Recovery.js",
+          "line": 44,
+          "end_line": 168,
+          "label": "recuperación"
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "type": "security",
+      "label": "Security",
+      "sublabel": "executeMethod",
+      "tag": "hidrata access JWT",
+      "sources": [
+        {
+          "path": "src/security/Security.js",
+          "line": 169,
+          "end_line": 255,
+          "label": "access token + sesión activa"
+        }
+      ]
+    },
+    {
+      "id": "tokenService",
+      "type": "security",
+      "label": "Token/bcrypt",
+      "sublabel": "TokenService",
+      "tag": "JWT HS256 + SHA-256",
+      "sources": [
+        {
+          "path": "src/services/TokenService.js",
+          "line": 28,
+          "end_line": 87,
+          "label": "tokens y cookies"
+        }
+      ]
+    },
+    {
+      "id": "sessionStore",
+      "type": "backend",
+      "label": "SessionStore PG",
+      "sublabel": "SessionStore.js",
+      "tag": "connect.sid",
+      "sources": [
+        {
+          "path": "src/database/SessionStore.js",
+          "line": 16,
+          "end_line": 92,
+          "label": "get/set/destroy/touch"
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "Neon",
+      "brand": "postgresql",
+      "tag": "sesion/tokens/outbox",
+      "sources": [
+        {
+          "path": "db/migrations/015_sesion.sql",
+          "line": 22,
+          "end_line": 33,
+          "label": "tabla sesion"
+        },
+        {
+          "path": "db/init.sql",
+          "line": 90,
+          "end_line": 104,
+          "label": "refresh_token"
+        },
+        {
+          "path": "db/migrations/020_recuperacion_clave.sql",
+          "line": 48,
+          "end_line": 86,
+          "label": "recovery/outbox"
+        }
+      ]
+    },
+    {
+      "id": "correoWorker",
+      "type": "backend",
+      "label": "Correo worker",
+      "sublabel": "envio-correos.mjs",
+      "tag": "outbox",
+      "sources": [
+        {
+          "path": "scripts/envio-correos.mjs",
+          "line": 1,
+          "end_line": 76,
+          "label": "procesa outbox"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Cliente Web (otro repo)",
+      "wraps": [
+        "usuario",
+        "apiClient"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "HTTP y middlewares",
+      "wraps": [
+        "appCors",
+        "authRoutes",
+        "rateLimit"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "Autenticación y seguridad",
+      "wraps": [
+        "sessionBo",
+        "tokenBo",
+        "security",
+        "tokenService"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Persistencia",
+      "wraps": [
+        "sessionStore",
+        "postgres",
+        "correoWorker"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "u-api",
+      "from": "usuario",
+      "to": "apiClient",
+      "label": "login/acciones",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-app",
+      "from": "apiClient",
+      "to": "appCors",
+      "label": "fetch cookies",
+      "variant": "default"
+    },
+    {
+      "id": "app-auth",
+      "from": "appCors",
+      "to": "authRoutes",
+      "label": "origen OK",
+      "variant": "security"
+    },
+    {
+      "id": "auth-rate",
+      "from": "authRoutes",
+      "to": "rateLimit",
+      "label": "POST /login",
+      "variant": "security"
+    },
+    {
+      "id": "rate-session",
+      "from": "rateLimit",
+      "to": "sessionBo",
+      "label": "OK",
+      "variant": "default"
+    },
+    {
+      "id": "auth-session",
+      "from": "authRoutes",
+      "to": "sessionBo",
+      "label": "/logout /me",
+      "variant": "default"
+    },
+    {
+      "id": "auth-token",
+      "from": "authRoutes",
+      "to": "tokenBo",
+      "label": "/refresh/recovery",
+      "variant": "default",
+      "labelAt": [
+        810,
+        260
+      ]
+    },
+    {
+      "id": "session-ts",
+      "from": "sessionBo",
+      "to": "tokenService",
+      "label": "bcrypt+JWT/hash",
+      "variant": "security",
+      "labelAt": [
+        700,
+        360
+      ]
+    },
+    {
+      "id": "token-ts",
+      "from": "tokenBo",
+      "to": "tokenService",
+      "label": "verifica/rota",
+      "variant": "security"
+    },
+    {
+      "id": "security-ts",
+      "from": "security",
+      "to": "tokenService",
+      "label": "verifica JWT",
+      "variant": "security"
+    },
+    {
+      "id": "session-store",
+      "from": "sessionBo",
+      "to": "sessionStore",
+      "label": "regenera sid",
+      "variant": "default"
+    },
+    {
+      "id": "store-pg",
+      "from": "sessionStore",
+      "to": "postgres",
+      "label": "tabla sesion",
+      "variant": "dashed"
+    },
+    {
+      "id": "session-pg",
+      "from": "sessionBo",
+      "to": "postgres",
+      "label": "usuario+refresh",
+      "variant": "dashed"
+    },
+    {
+      "id": "token-pg",
+      "from": "tokenBo",
+      "to": "postgres",
+      "label": "refresh/recovery",
+      "variant": "dashed"
+    },
+    {
+      "id": "security-pg",
+      "from": "security",
+      "to": "postgres",
+      "label": "findSessionState",
+      "variant": "dashed"
+    },
+    {
+      "id": "worker-pg",
+      "from": "correoWorker",
+      "to": "postgres",
+      "label": "lee outbox",
+      "variant": "dashed"
+    },
+    {
+      "id": "auth-api",
+      "from": "authRoutes",
+      "to": "apiClient",
+      "label": "JSON/401/403/423/429",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-u",
+      "from": "apiClient",
+      "to": "usuario",
+      "label": "estado/401",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-refresh",
+      "from": "apiClient",
+      "to": "authRoutes",
+      "label": "401->/refresh",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "top",
+      "labelDy": -30
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Endpoints y contratos",
+      "items": [
+        "POST /api/login {username,password} -> 200 sesión + cookies.",
+        "POST /api/refresh cookie refresh_token -> rota token; reuso revoca familia.",
+        "/logout destruye sesión+cookies; /me devuelve sesión/null. Recovery por /execute."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Seguridad y reglas",
+      "items": [
+        "Rate limit IP: 10 fallos/15 min, 429 Retry-After. bcrypt + dummy/pause.",
+        "401 credenciales, 403 inactiva, 423 bloqueada; MAX_INTENTOS=5, bloqueo 15 min.",
+        "Cookies httpOnly,sameSite lax, secure prod; CORS permitido; verificarOrigen."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Tokens y sesiones",
+      "items": [
+        "access_token JWT HS256 15m; refresh aleatorio 32B, solo hash SHA-256 en BD.",
+        "connect.sid en PostgresSessionStore: sid,sess jsonb,expira_en; barrido 15 min.",
+        "Security hidrata req.session desde access_token y valida usuario activo."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Tablas y consultas reales",
+      "items": [
+        "usuario/usuario_perfil: findUserByUsername, intentos, perfiles.",
+        "refresh_token: insert/revoke/revokeFamily; recovery/outbox tablas dedicadas.",
+        "apiClient: retry 401 con /refresh (no login); eventos onyx:unauthorized/must-change-password."
+      ]
+    }
+  ]
+}
