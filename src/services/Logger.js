@@ -1,8 +1,11 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { inspect } from "node:util";
+import { fileURLToPath } from "node:url";
 
-const ARCHIVO_POR_DEFECTO = "Logs/SystemLogs.txt";
+// La ruta predeterminada siempre apunta a la raíz del proyecto, no al cwd.
+const DIRECTORIO_PROYECTO = fileURLToPath(new URL("../../", import.meta.url));
+const ARCHIVO_POR_DEFECTO = resolve(DIRECTORIO_PROYECTO, "Logs", "SystemLogs.txt");
 const NIVELES = new Set(["INFO", "WARN", "ERROR"]);
 const FORMATEADOR_FECHA = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Caracas",
@@ -66,7 +69,7 @@ class Logger {
     reloj = () => new Date(),
     consola = consolaSinEnvolver,
   } = {}) {
-    this.#archivo = resolve(archivo);
+    this.#archivo = resolve(DIRECTORIO_PROYECTO, archivo);
     this.#reloj = reloj;
     this.#consola = consola;
   }

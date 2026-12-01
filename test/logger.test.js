@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Logger, logger } from "../src/services/Logger.js";
 
 const relojFijo = () => new Date("2026-11-30T18:05:09.123Z");
@@ -67,11 +68,16 @@ test("un mensaje con saltos de línea no rompe el formato de una línea por log"
 
 test("rechaza niveles desconocidos y expone una instancia lista para usar", () => {
   const registro = new Logger({ archivo: join(tmpdir(), "no-creado.txt") });
+  const raizProyecto = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const archivoEsperado = process.env.LOG_FILE
+    ? resolve(raizProyecto, process.env.LOG_FILE)
+    : resolve(raizProyecto, "Logs", "SystemLogs.txt");
+
   assert.throws(() => registro.registrar("debug", "Server", "mensaje"), /no válido/);
   assert.equal(typeof logger.info, "function");
   assert.equal(typeof logger.warn, "function");
   assert.equal(typeof logger.error, "function");
-  assert.match(logger.archivo, /Logs[\\/]SystemLogs\.txt$/);
+  assert.equal(logger.archivo, archivoEsperado);
 });
 
 test("crea la carpeta Logs aunque no exista", async () => {
